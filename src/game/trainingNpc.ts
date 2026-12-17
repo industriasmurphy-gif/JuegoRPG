@@ -35,7 +35,9 @@ const NPC_NAME = 'Guardián de Práctica';
 export function createTrainingNpc(
   pos: { x: number; z: number },
   maxAnisotropy: number,
+  customName?: string,
 ): TrainingNpcController {
+  const displayName = customName ?? NPC_NAME;
   const group = new THREE.Group();
   group.position.set(pos.x, 0, pos.z);
   const disposables: Array<{ dispose: () => void }> = [];
@@ -342,7 +344,7 @@ export function createTrainingNpc(
     barCtx.font = 'bold 14px sans-serif';
     barCtx.textAlign = 'center';
     barCtx.fillText(
-      respawning ? 'Regenerando Guardián...' : `${NPC_NAME} (Nv.${npcLevel})`,
+      respawning ? `Regenerando ${displayName}...` : `${displayName} (Nv.${npcLevel})`,
       128,
       26,
     );
@@ -572,7 +574,7 @@ export function createTrainingNpc(
     },
     getStatus() {
       return {
-        name: `${NPC_NAME} (Nv.${npcLevel})`,
+        name: `${displayName} (Nv.${npcLevel})`,
         hp,
         maxHp,
         isRespawning: respawnTimer > 0,

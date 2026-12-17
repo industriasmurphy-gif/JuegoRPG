@@ -5,21 +5,25 @@ import { getReencarnacionTier } from '../data/items';
 import {
   getMonsterExpReward,
   getMonsterGoldReward,
-  MAX_LEVEL,
   MonsterRank,
 } from '../data/leveling';
 import { gameAudio } from '../game/audio';
-import { createBossArena } from '../game/bossArena';
+import type { createBossArena } from '../game/bossArena';
 import { createJotanaCharacter } from '../game/character';
 import { createClassMasterNpc } from '../game/classMasterNpc';
 import { createClassVendorNpc } from '../game/classVendorNpc';
 import { createMerchantNpc } from '../game/merchantNpc';
 import { createMissionGiverNpc } from '../game/missionGiverNpc';
 import { PlayerPhysicsState, stepPlayerPhysics } from '../game/physics';
-import { createDimensionalPortal, createTrialRealm } from '../game/portalAndTrialRealm';
-import { createReincarnationArena } from '../game/reincarnationArena';
+import {
+  createDimensionalPortal,
+  createSecretAltarAndPortal,
+  createTrialRealm,
+} from '../game/portalAndTrialRealm';
+import type { createReincarnationArena } from '../game/reincarnationArena';
 import { createReincarnationNpc } from '../game/reincarnationNpc';
-import { createRescueArena } from '../game/rescueArena';
+import type { createRescueArena } from '../game/rescueArena';
+import type { SecretVaultArenaController } from '../game/secretVaultArena';
 import { createTechVendorNpc } from '../game/techVendorNpc';
 import { createTrainingNpc } from '../game/trainingNpc';
 import { buildSanctuaryWorld } from '../game/world';
@@ -33,6 +37,7 @@ import {
   PlayerHudSnapshot,
   ReincarnationTier,
   RescueMissionStatus,
+  SecretVaultNpcId,
   WorldZone,
 } from '../types/game';
 
@@ -43,6 +48,7 @@ interface GameCanvasProps {
   hasCompletedClassQuest: boolean;
   alreadyOwnsClassWeapon: boolean;
   currentZone: WorldZone;
+  secretPortalUnlocked: boolean;
   activeReincarnationTier: ReincarnationTier | null;
   completedReincarnations: ReincarnationTier[];
   critBuffActive: boolean;
@@ -51,6 +57,7 @@ interface GameCanvasProps {
   joystickRef: { current: { x: number; y: number } };
   jumpTriggerRef: { current: boolean };
   attackTriggerRef: { current: AttackType | null };
+  shieldGuardTriggerRef: { current: boolean };
   skillTriggerRef: { current: ActiveSkillCast | null };
   cameraZoomMode: 'close' | 'medium' | 'far';
   onHudUpdate: (snapshot: PlayerHudSnapshot) => void;
@@ -63,6 +70,9 @@ interface GameCanvasProps {
   onClassVendorTap: (classId: PlayableClassId) => void;
   onPortalInteract: () => void;
   onBossPortalInteract: () => void;
+  onSecretAltarInteract: () => void;
+  onSecretPortalInteract: () => void;
+  onVaultNpcTap: (npcId: SecretVaultNpcId) => void;
   onQuestEnemyDefeated: () => void;
   onEnemyRally: () => void;
   onBossPhase2: () => void;
@@ -71,6 +81,7 @@ interface GameCanvasProps {
   onRescueAllDefeated: () => void;
   onRescueAllyTap: () => void;
   onPlayerDamaged: (rawDamage: number, attackerName: string, isGroupAttack: boolean) => void;
+  onShieldBlocked?: (blockedAmount: number, remainingDamage: number, attackerName: string) => void;
   onWeaponLootDropped: (item: GameItem) => void;
   onWeaponLootCollected: (item: GameItem) => void;
   onGoldEarned?: (amount: number) => void;
@@ -80,8 +91,26 @@ interface GameCanvasProps {
   maxHp: number;
   maxSp: number;
   playerAtk: number;
+  playerDef: number;
   moveSpeed: number;
   critChance: number;
+}
+
+type TrialRealmController = ReturnType<typeof createTrialRealm>;
+type BossArenaController = ReturnType<typeof createBossArena>;
+type RescueArenaController = ReturnType<typeof createRescueArena>;
+type ReincarnationArenaController = ReturnType<typeof createReincarnationArena>;
+
+function retryArenaImport<T>(loader: () => Promise<T>, attempts = 3): Promise<T> {
+  return loader().catch((err) => {
+    if (attempts <= 1) throw err;
+    const delayMs = (4 - attempts) * 500;
+    return new Promise<T>((resolve, reject) => {
+      window.setTimeout(() => {
+        retryArenaImport(loader, attempts - 1).then(resolve, reject);
+      }, delayMs);
+    });
+  });
 }
 
 const _camTarget = new THREE.Vector3();
@@ -95,6 +124,7 @@ export function GameCanvas({
   hasCompletedClassQuest,
   alreadyOwnsClassWeapon,
   currentZone,
+  secretPortalUnlocked,
   activeReincarnationTier,
   completedReincarnations,
   critBuffActive,
@@ -103,6 +133,7 @@ export function GameCanvas({
   joystickRef,
   jumpTriggerRef,
   attackTriggerRef,
+  shieldGuardTriggerRef,
   skillTriggerRef,
   cameraZoomMode,
   onHudUpdate,
@@ -115,6 +146,9 @@ export function GameCanvas({
   onClassVendorTap,
   onPortalInteract,
   onBossPortalInteract,
+  onSecretAltarInteract,
+  onSecretPortalInteract,
+  onVaultNpcTap,
   onQuestEnemyDefeated,
   onEnemyRally,
   onBossPhase2,
@@ -123,6 +157,7 @@ export function GameCanvas({
   onRescueAllDefeated,
   onRescueAllyTap,
   onPlayerDamaged,
+  onShieldBlocked,
   onWeaponLootDropped,
   onWeaponLootCollected,
   onGoldEarned,
@@ -132,11 +167,14 @@ export function GameCanvas({
   maxHp,
   maxSp,
   playerAtk,
+  playerDef,
   moveSpeed,
   critChance,
 }: GameCanvasProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [webglError, setWebglError] = useState(false);
+  const [webglRecovering, setWebglRecovering] = useState(false);
+  const [rendererResetKey, setRendererResetKey] = useState(0);
 
   const gearRef = useRef(equippedGear);
   const activeQuestRef = useRef(activeQuest);
@@ -144,6 +182,7 @@ export function GameCanvas({
   const hasCompletedClassQuestRef = useRef(hasCompletedClassQuest);
   const alreadyOwnsClassWeaponRef = useRef(alreadyOwnsClassWeapon);
   const currentZoneRef = useRef(currentZone);
+  const secretPortalUnlockedRef = useRef(secretPortalUnlocked);
   const activeReincarnationTierRef = useRef(activeReincarnationTier);
   const completedReincarnationsRef = useRef(completedReincarnations);
   const critBuffActiveRef = useRef(critBuffActive);
@@ -160,6 +199,9 @@ export function GameCanvas({
   const onClassVendorTapRef = useRef(onClassVendorTap);
   const onPortalInteractRef = useRef(onPortalInteract);
   const onBossPortalInteractRef = useRef(onBossPortalInteract);
+  const onSecretAltarInteractRef = useRef(onSecretAltarInteract);
+  const onSecretPortalInteractRef = useRef(onSecretPortalInteract);
+  const onVaultNpcTapRef = useRef(onVaultNpcTap);
   const onQuestEnemyDefeatedRef = useRef(onQuestEnemyDefeated);
   const onEnemyRallyRef = useRef(onEnemyRally);
   const onBossPhase2Ref = useRef(onBossPhase2);
@@ -168,6 +210,7 @@ export function GameCanvas({
   const onRescueAllDefeatedRef = useRef(onRescueAllDefeated);
   const onRescueAllyTapRef = useRef(onRescueAllyTap);
   const onPlayerDamagedRef = useRef(onPlayerDamaged);
+  const onShieldBlockedRef = useRef(onShieldBlocked);
   const onWeaponLootDroppedRef = useRef(onWeaponLootDropped);
   const onWeaponLootCollectedRef = useRef(onWeaponLootCollected);
   const onGoldEarnedRef = useRef(onGoldEarned);
@@ -176,6 +219,7 @@ export function GameCanvas({
   const maxHpRef = useRef(maxHp);
   const maxSpRef = useRef(maxSp);
   const playerAtkRef = useRef(playerAtk);
+  const playerDefRef = useRef(playerDef);
   const moveSpeedRef = useRef(moveSpeed);
   const critChanceRef = useRef(critChance);
 
@@ -185,6 +229,7 @@ export function GameCanvas({
   hasCompletedClassQuestRef.current = hasCompletedClassQuest;
   alreadyOwnsClassWeaponRef.current = alreadyOwnsClassWeapon;
   currentZoneRef.current = currentZone;
+  secretPortalUnlockedRef.current = secretPortalUnlocked;
   activeReincarnationTierRef.current = activeReincarnationTier;
   completedReincarnationsRef.current = completedReincarnations;
   critBuffActiveRef.current = critBuffActive;
@@ -200,6 +245,9 @@ export function GameCanvas({
   onClassVendorTapRef.current = onClassVendorTap;
   onPortalInteractRef.current = onPortalInteract;
   onBossPortalInteractRef.current = onBossPortalInteract;
+  onSecretAltarInteractRef.current = onSecretAltarInteract;
+  onSecretPortalInteractRef.current = onSecretPortalInteract;
+  onVaultNpcTapRef.current = onVaultNpcTap;
   onQuestEnemyDefeatedRef.current = onQuestEnemyDefeated;
   onEnemyRallyRef.current = onEnemyRally;
   onBossPhase2Ref.current = onBossPhase2;
@@ -208,6 +256,7 @@ export function GameCanvas({
   onRescueAllDefeatedRef.current = onRescueAllDefeated;
   onRescueAllyTapRef.current = onRescueAllyTap;
   onPlayerDamagedRef.current = onPlayerDamaged;
+  onShieldBlockedRef.current = onShieldBlocked;
   onWeaponLootDroppedRef.current = onWeaponLootDropped;
   onWeaponLootCollectedRef.current = onWeaponLootCollected;
   onGoldEarnedRef.current = onGoldEarned;
@@ -216,6 +265,7 @@ export function GameCanvas({
   maxHpRef.current = maxHp;
   maxSpRef.current = maxSp;
   playerAtkRef.current = playerAtk;
+  playerDefRef.current = playerDef;
   moveSpeedRef.current = moveSpeed;
   critChanceRef.current = critChance;
 
@@ -223,12 +273,17 @@ export function GameCanvas({
   const syncPortalAndZoneRef = useRef<
     ((zone: WorldZone, quest: ClassQuestState | null, rescueStatus: RescueMissionStatus) => void) | null
   >(null);
+  const syncSecretPortalRef = useRef<((unlocked: boolean) => void) | null>(null);
   const respawnBossRef = useRef<(() => void) | null>(null);
   const faceAlignRequestedRef = useRef(false);
 
   useEffect(() => {
     characterApplyEquipRef.current?.(equippedGear);
   }, [equippedGear]);
+
+  useEffect(() => {
+    syncSecretPortalRef.current?.(secretPortalUnlocked);
+  }, [secretPortalUnlocked]);
 
   useEffect(() => {
     syncPortalAndZoneRef.current?.(currentZone, activeQuest, rescueMissionStatus);
@@ -272,24 +327,42 @@ export function GameCanvas({
       }
     })();
 
+    const isMobileGpu =
+      !isSoftwareGl &&
+      (Boolean(window.matchMedia?.('(pointer: coarse)').matches) ||
+        Math.min(window.innerWidth, window.innerHeight) <= 820);
+
+    const sceneStartMs = performance.now();
+    window.__logBootEvent?.('07_gamecanvas_init_start', `sw=${isSoftwareGl} mobile=${isMobileGpu}`);
+
     let renderer: THREE.WebGLRenderer;
     try {
       renderer = new THREE.WebGLRenderer({
-        antialias: !isSoftwareGl,
-        powerPreference: 'high-performance',
+        antialias: !isSoftwareGl && !isMobileGpu,
+        powerPreference: isMobileGpu ? 'default' : 'high-performance',
       });
-    } catch {
+    } catch (err) {
+      window.__logBootEvent?.('ERR_webgl_renderer_failed', err instanceof Error ? err.message : String(err));
       setWebglError(true);
       return;
     }
+    window.__logBootEvent?.(
+      '08_webgl_renderer_ok',
+      `dpr=${isSoftwareGl ? 1 : isMobileGpu ? Math.min(window.devicePixelRatio, 1.35) : Math.min(window.devicePixelRatio, 2)}`,
+    );
 
     const width = container.clientWidth || window.innerWidth;
     const height = container.clientHeight || window.innerHeight;
+    const targetPixelRatio = isSoftwareGl
+      ? 1
+      : isMobileGpu
+        ? Math.min(window.devicePixelRatio, 1.35)
+        : Math.min(window.devicePixelRatio, 2);
 
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.1;
-    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
+    renderer.setPixelRatio(targetPixelRatio);
     renderer.setSize(width, height);
     renderer.shadowMap.enabled = !isSoftwareGl;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -333,8 +406,9 @@ export function GameCanvas({
     const moonLight = new THREE.DirectionalLight(0xc8daff, 1.55);
     moonLight.position.set(12, 20, 14);
     moonLight.castShadow = !isSoftwareGl;
-    moonLight.shadow.mapSize.width = 1024;
-    moonLight.shadow.mapSize.height = 1024;
+    const shadowRes = isMobileGpu ? 512 : 1024;
+    moonLight.shadow.mapSize.width = shadowRes;
+    moonLight.shadow.mapSize.height = shadowRes;
     moonLight.shadow.camera.near = 1;
     moonLight.shadow.camera.far = 60;
     const sd = 26;
@@ -350,7 +424,8 @@ export function GameCanvas({
     rimLight.position.set(-14, 9, -15);
     scene.add(rimLight);
 
-    const maxAnisotropy = renderer.capabilities.getMaxAnisotropy();
+    const rawAniso = renderer.capabilities.getMaxAnisotropy();
+    const maxAnisotropy = isMobileGpu ? Math.min(rawAniso, 2) : rawAniso;
     const world = buildSanctuaryWorld(maxAnisotropy);
     world.disposables.push(moonGeo, moonMat);
     scene.add(world.group);
@@ -396,17 +471,128 @@ export function GameCanvas({
     bossPortal.setActive(true);
     scene.add(bossPortal.group);
 
-    const trialRealm = createTrialRealm(maxAnisotropy);
-    scene.add(trialRealm.group);
+    const secretAltarPos = world.physics.secretAltarPosition ?? { x: 14.8, y: 0, z: 16.4 };
+    const secretAltarPortal = createSecretAltarAndPortal(secretAltarPos);
+    secretAltarPortal.group.rotation.y = -Math.PI * 0.75;
+    secretAltarPortal.setUnlocked(secretPortalUnlockedRef.current);
+    scene.add(secretAltarPortal.group);
+    syncSecretPortalRef.current = (unlocked: boolean) => {
+      secretAltarPortal.setUnlocked(unlocked);
+    };
 
-    const bossArena = createBossArena(maxAnisotropy);
-    scene.add(bossArena.group);
+    // ALL 5 secondary arenas are built / imported strictly on-demand on first portal entry
+    // (zero startup network requests, zero startup GPU/VRAM spike in Cemetery!)
+    let trialRealm: TrialRealmController | null = null;
+    const ensureTrialRealmBuilt = (): TrialRealmController => {
+      if (!trialRealm) {
+        trialRealm = createTrialRealm(maxAnisotropy);
+        trialRealm.group.visible = appliedZone === 'trial_arena';
+        scene.add(trialRealm.group);
+      }
+      return trialRealm;
+    };
 
-    const rescueArena = createRescueArena(maxAnisotropy);
-    scene.add(rescueArena.group);
+    let bossArena: BossArenaController | null = null;
+    let bossArenaLoading = false;
+    const ensureBossArenaLoaded = (shouldSpawn: boolean) => {
+      if (bossArena) {
+        bossArena.group.visible = appliedZone === 'boss_arena';
+        if (shouldSpawn) bossArena.spawnOrResetBoss();
+        return;
+      }
+      if (bossArenaLoading) return;
+      bossArenaLoading = true;
+      retryArenaImport(() => import('../game/bossArena'))
+        .then(({ createBossArena }) => {
+          bossArenaLoading = false;
+          if (disposed) return;
+          const built = createBossArena(maxAnisotropy);
+          built.group.visible = appliedZone === 'boss_arena';
+          scene.add(built.group);
+          bossArena = built;
+          if (appliedZone === 'boss_arena') {
+            built.spawnOrResetBoss();
+          }
+        })
+        .catch(() => {
+          bossArenaLoading = false;
+        });
+    };
 
-    const reincarnationArena = createReincarnationArena(maxAnisotropy);
-    scene.add(reincarnationArena.group);
+    let rescueArena: RescueArenaController | null = null;
+    let rescueArenaLoading = false;
+    const ensureRescueArenaLoaded = (shouldConfigure: boolean) => {
+      if (rescueArena) {
+        rescueArena.group.visible = appliedZone === 'rescue_arena';
+        if (shouldConfigure) rescueArena.configureForRescue();
+        return;
+      }
+      if (rescueArenaLoading) return;
+      rescueArenaLoading = true;
+      retryArenaImport(() => import('../game/rescueArena'))
+        .then(({ createRescueArena }) => {
+          rescueArenaLoading = false;
+          if (disposed) return;
+          const built = createRescueArena(maxAnisotropy);
+          built.group.visible = appliedZone === 'rescue_arena';
+          scene.add(built.group);
+          rescueArena = built;
+          if (appliedZone === 'rescue_arena') {
+            built.configureForRescue();
+          }
+        })
+        .catch(() => {
+          rescueArenaLoading = false;
+        });
+    };
+
+    let reincarnationArena: ReincarnationArenaController | null = null;
+    let reincarnationArenaLoading = false;
+    const ensureReincarnationArenaLoaded = (tierToConfigure: ReincarnationTier | null) => {
+      if (reincarnationArena) {
+        reincarnationArena.group.visible = appliedZone === 'reincarnation_arena';
+        if (tierToConfigure) reincarnationArena.configureForTier(tierToConfigure);
+        return;
+      }
+      if (reincarnationArenaLoading) return;
+      reincarnationArenaLoading = true;
+      retryArenaImport(() => import('../game/reincarnationArena'))
+        .then(({ createReincarnationArena }) => {
+          reincarnationArenaLoading = false;
+          if (disposed) return;
+          const built = createReincarnationArena(maxAnisotropy);
+          reincarnationArenaPhysics.arenaRadius = built.arenaRadius - 0.6;
+          built.group.visible = appliedZone === 'reincarnation_arena';
+          scene.add(built.group);
+          reincarnationArena = built;
+          if (appliedZone === 'reincarnation_arena') {
+            built.configureForTier(activeReincarnationTierRef.current ?? tierToConfigure ?? 1);
+          }
+        })
+        .catch(() => {
+          reincarnationArenaLoading = false;
+        });
+    };
+
+    let secretVaultArena: SecretVaultArenaController | null = null;
+    let secretVaultLoading = false;
+    const ensureSecretVaultLoaded = () => {
+      if (secretVaultArena || secretVaultLoading) return;
+      secretVaultLoading = true;
+      retryArenaImport(() => import('../game/secretVaultArena'))
+        .then(({ createSecretVaultArena }) => {
+          secretVaultLoading = false;
+          if (disposed) return;
+          const built = createSecretVaultArena(maxAnisotropy);
+          built.dummyNpc.setLevel(1);
+          built.group.visible = appliedZone === 'secret_vault';
+          scene.add(built.group);
+          secretVaultArena = built;
+        })
+        .catch(() => {
+          secretVaultLoading = false;
+        });
+    };
 
     const elid = createJotanaCharacter(maxAnisotropy);
     elid.applyEquipment(gearRef.current);
@@ -447,7 +633,7 @@ export function GameCanvas({
     let appliedZone: WorldZone = 'cemetery';
 
     const reincarnationArenaPhysics = {
-      arenaRadius: reincarnationArena.arenaRadius - 0.6,
+      arenaRadius: 12.6,
       circles: [],
       boxes: [],
       npcPosition: { x: 0, z: 0 },
@@ -480,7 +666,7 @@ export function GameCanvas({
 
     respawnBossRef.current = () => {
       if (currentZoneRef.current === 'boss_arena') {
-        bossArena.spawnOrResetBoss();
+        ensureBossArenaLoaded(true);
       }
     };
 
@@ -499,6 +685,7 @@ export function GameCanvas({
       classVendorNpcs.forEach((v) => {
         v.group.visible = visible;
       });
+      secretAltarPortal.group.visible = visible;
     };
 
     const syncPortalAndZone = (
@@ -510,15 +697,22 @@ export function GameCanvas({
       const zoneChanged = zone !== appliedZone;
       appliedZone = zone;
 
+      const hideAllArenas = () => {
+        if (trialRealm) trialRealm.group.visible = false;
+        if (bossArena) bossArena.group.visible = false;
+        if (rescueArena) rescueArena.group.visible = false;
+        if (reincarnationArena) reincarnationArena.group.visible = false;
+        if (secretVaultArena) secretVaultArena.group.visible = false;
+      };
+
       if (zone === 'trial_arena') {
         setCemeteryVisibility(false);
         cemeteryPortal.setActive(false);
         bossPortal.setActive(false);
         moonMesh.visible = false;
-        bossArena.group.visible = false;
-        rescueArena.group.visible = false;
-        reincarnationArena.group.visible = false;
-        trialRealm.group.visible = true;
+        hideAllArenas();
+        const activeTrial = ensureTrialRealmBuilt();
+        activeTrial.group.visible = true;
 
         (scene.background as THREE.Color).setHex(trialSkyHex);
         (scene.fog as THREE.FogExp2).color.setHex(trialSkyHex);
@@ -528,7 +722,7 @@ export function GameCanvas({
             const remaining = Math.max(0, quest.target - quest.progress);
             const fixedTrialLevel = quest.monsterLevel ?? 1;
             const skipWeaponDrop = Boolean(quest.subclassId) || alreadyOwnsClassWeaponRef.current;
-            trialRealm.configureForTrial(
+            activeTrial.configureForTrial(
               quest.classId,
               remaining,
               fixedTrialLevel,
@@ -552,16 +746,13 @@ export function GameCanvas({
         cemeteryPortal.setActive(false);
         bossPortal.setActive(false);
         moonMesh.visible = false;
-        trialRealm.group.visible = false;
-        rescueArena.group.visible = false;
-        reincarnationArena.group.visible = false;
-        bossArena.group.visible = true;
+        hideAllArenas();
+        ensureBossArenaLoaded(zoneChanged);
 
         (scene.background as THREE.Color).setHex(bossSkyHex);
         (scene.fog as THREE.FogExp2).color.setHex(bossSkyHex);
 
         if (zoneChanged) {
-          bossArena.spawnOrResetBoss();
           physicsState.x = 0;
           physicsState.y = 0;
           physicsState.z = 7.4;
@@ -577,16 +768,13 @@ export function GameCanvas({
         cemeteryPortal.setActive(false);
         bossPortal.setActive(false);
         moonMesh.visible = true;
-        trialRealm.group.visible = false;
-        bossArena.group.visible = false;
-        reincarnationArena.group.visible = false;
-        rescueArena.group.visible = true;
+        hideAllArenas();
+        ensureRescueArenaLoaded(zoneChanged);
 
         (scene.background as THREE.Color).setHex(rescueSkyHex);
         (scene.fog as THREE.FogExp2).color.setHex(rescueSkyHex);
 
         if (zoneChanged) {
-          rescueArena.configureForRescue();
           physicsState.x = 0;
           physicsState.y = 0;
           physicsState.z = 8.4;
@@ -602,18 +790,15 @@ export function GameCanvas({
         cemeteryPortal.setActive(false);
         bossPortal.setActive(false);
         moonMesh.visible = true;
-        trialRealm.group.visible = false;
-        bossArena.group.visible = false;
-        rescueArena.group.visible = false;
-        reincarnationArena.group.visible = true;
+        hideAllArenas();
+        const tier = activeReincarnationTierRef.current ?? 1;
+        ensureReincarnationArenaLoaded(zoneChanged ? tier : null);
 
         const rSkyHex = 0x120c28;
         (scene.background as THREE.Color).setHex(rSkyHex);
         (scene.fog as THREE.FogExp2).color.setHex(rSkyHex);
 
         if (zoneChanged) {
-          const tier = activeReincarnationTierRef.current ?? 1;
-          reincarnationArena.configureForTier(tier);
           physicsState.x = 0;
           physicsState.y = 0;
           physicsState.z = 8.4;
@@ -624,21 +809,43 @@ export function GameCanvas({
           physicsState.facingAngle = Math.PI;
           cameraYaw = 0;
         }
+      } else if (zone === 'secret_vault') {
+        setCemeteryVisibility(false);
+        cemeteryPortal.setActive(false);
+        bossPortal.setActive(false);
+        moonMesh.visible = true;
+        hideAllArenas();
+        ensureSecretVaultLoaded();
+        if (secretVaultArena) secretVaultArena.group.visible = true;
+
+        const vaultSkyHex = 0x100c1e;
+        (scene.background as THREE.Color).setHex(vaultSkyHex);
+        (scene.fog as THREE.FogExp2).color.setHex(vaultSkyHex);
+
+        if (zoneChanged) {
+          physicsState.x = 0;
+          physicsState.y = 0;
+          physicsState.z = 9.2;
+          physicsState.vx = 0;
+          physicsState.vy = 0;
+          physicsState.vz = 0;
+          physicsState.groundY = 0;
+          physicsState.facingAngle = Math.PI;
+          cameraYaw = 0;
+        }
       } else {
-        if (zoneChanged && prevZone === 'trial_arena') {
+        if (zoneChanged && prevZone === 'trial_arena' && trialRealm) {
           const leftoverDrop = trialRealm.collectPendingGroundDrop();
           if (leftoverDrop) {
             onWeaponLootCollectedRef.current(leftoverDrop);
           }
         }
-        trialRealm.group.visible = false;
-        bossArena.group.visible = false;
-        rescueArena.group.visible = false;
-        reincarnationArena.group.visible = false;
+        hideAllArenas();
         setCemeteryVisibility(true);
         moonMesh.visible = true;
         cemeteryPortal.setActive(Boolean(quest) || rescueStatus === 'accepted');
         bossPortal.setActive(true);
+        secretAltarPortal.setUnlocked(secretPortalUnlockedRef.current);
 
         (scene.background as THREE.Color).setHex(cemeterySkyHex);
         (scene.fog as THREE.FogExp2).color.setHex(cemeterySkyHex);
@@ -654,6 +861,11 @@ export function GameCanvas({
             physicsState.y = 0;
             physicsState.z = -5.4;
             physicsState.facingAngle = 0;
+          } else if (prevZone === 'secret_vault') {
+            physicsState.x = secretAltarPos.x - 2.3;
+            physicsState.y = 0;
+            physicsState.z = secretAltarPos.z - 2.3;
+            physicsState.facingAngle = -Math.PI * 0.75;
           } else {
             physicsState.x = 0;
             physicsState.y = 0;
@@ -698,8 +910,10 @@ export function GameCanvas({
         attackTriggerRef.current = 'weapon';
       } else if (e.code === 'KeyK' || e.code === 'KeyX' || e.code === 'KeyF') {
         attackTriggerRef.current = 'kick';
+      } else if (e.code === 'KeyQ' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
+        shieldGuardTriggerRef.current = true;
       } else if (e.code === 'KeyE') {
-        if (currentZoneRef.current === 'trial_arena') {
+        if (currentZoneRef.current === 'trial_arena' && trialRealm) {
           const retDist = Math.hypot(
             physicsState.x - trialRealm.returnPortal.position.x,
             physicsState.z - trialRealm.returnPortal.position.z,
@@ -709,7 +923,7 @@ export function GameCanvas({
           }
           return;
         }
-        if (currentZoneRef.current === 'boss_arena') {
+        if (currentZoneRef.current === 'boss_arena' && bossArena) {
           const retDist = Math.hypot(
             physicsState.x - bossArena.returnPortal.position.x,
             physicsState.z - bossArena.returnPortal.position.z,
@@ -720,7 +934,23 @@ export function GameCanvas({
           return;
         }
 
-        if (currentZoneRef.current === 'reincarnation_arena') {
+        if (currentZoneRef.current === 'secret_vault' && secretVaultArena) {
+          const retDist = Math.hypot(
+            physicsState.x - secretVaultArena.returnPortalPosition.x,
+            physicsState.z - secretVaultArena.returnPortalPosition.z,
+          );
+          if (retDist <= 2.4) {
+            onSecretPortalInteractRef.current();
+            return;
+          }
+          const nearNpcId = secretVaultArena.getNearestNpc(physicsState.x, physicsState.z, 2.75);
+          if (nearNpcId) {
+            onVaultNpcTapRef.current(nearNpcId);
+          }
+          return;
+        }
+
+        if (currentZoneRef.current === 'reincarnation_arena' && reincarnationArena) {
           const retDist = Math.hypot(
             physicsState.x - reincarnationArena.returnPortalPosition.x,
             physicsState.z - reincarnationArena.returnPortalPosition.z,
@@ -741,6 +971,10 @@ export function GameCanvas({
           physicsState.x - bossPortalPos.x,
           physicsState.z - bossPortalPos.z,
         );
+        const secretAltarDist = Math.hypot(
+          physicsState.x - secretAltarPos.x,
+          physicsState.z - secretAltarPos.z,
+        );
         const masterDist = Math.hypot(
           physicsState.x - world.physics.classMasterPosition.x,
           physicsState.z - world.physics.classMasterPosition.z,
@@ -753,6 +987,14 @@ export function GameCanvas({
         const candidates: Array<{ dist: number; max: number; run: () => void }> = [
           { dist: portalDist, max: 1.75, run: () => onPortalInteractRef.current() },
           { dist: bossPortalDist, max: 1.75, run: () => onBossPortalInteractRef.current() },
+          {
+            dist: secretAltarDist,
+            max: 2.35,
+            run: () =>
+              secretPortalUnlockedRef.current
+                ? onSecretPortalInteractRef.current()
+                : onSecretAltarInteractRef.current(),
+          },
           { dist: masterDist, max: 1.85, run: () => onClassMasterTapRef.current() },
           { dist: merchantDist, max: 1.85, run: () => onMerchantTapRef.current() },
           ...reincarnationNpcs.map((r) => ({
@@ -808,45 +1050,51 @@ export function GameCanvas({
         raycaster.setFromCamera(_pointerNdc, camera);
 
         if (currentZoneRef.current === 'trial_arena') {
-          if (trialRealm.hitTestLoot(raycaster)) {
-            const picked = trialRealm.collectPendingGroundDrop();
-            if (picked) {
-              gameAudio.playEquip(true);
-              onWeaponLootCollectedRef.current(picked);
+          if (trialRealm) {
+            if (trialRealm.hitTestLoot(raycaster)) {
+              const picked = trialRealm.collectPendingGroundDrop();
+              if (picked) {
+                gameAudio.playEquip(true);
+                onWeaponLootCollectedRef.current(picked);
+              }
+              return;
             }
-            return;
-          }
-          if (raycaster.intersectObject(trialRealm.returnPortal.hitMesh, false).length > 0) {
-            onPortalInteractRef.current();
-            return;
-          }
-          if (trialRealm.hitTestEnemies(raycaster)) {
-            const hasWeapon = Boolean(gearRef.current.arma1 || gearRef.current.arma2);
-            attackTriggerRef.current = hasWeapon ? 'weapon' : 'kick';
+            if (raycaster.intersectObject(trialRealm.returnPortal.hitMesh, false).length > 0) {
+              onPortalInteractRef.current();
+              return;
+            }
+            if (trialRealm.hitTestEnemies(raycaster)) {
+              const hasWeapon = Boolean(gearRef.current.arma1 || gearRef.current.arma2);
+              attackTriggerRef.current = hasWeapon ? 'weapon' : 'kick';
+            }
           }
           return;
         }
 
         if (currentZoneRef.current === 'boss_arena') {
-          if (raycaster.intersectObject(bossArena.returnPortal.hitMesh, false).length > 0) {
-            onBossPortalInteractRef.current();
-            return;
-          }
-          if (bossArena.hitTestBoss(raycaster)) {
-            const hasWeapon = Boolean(gearRef.current.arma1 || gearRef.current.arma2);
-            attackTriggerRef.current = hasWeapon ? 'weapon' : 'kick';
+          if (bossArena) {
+            if (raycaster.intersectObject(bossArena.returnPortal.hitMesh, false).length > 0) {
+              onBossPortalInteractRef.current();
+              return;
+            }
+            if (bossArena.hitTestBoss(raycaster)) {
+              const hasWeapon = Boolean(gearRef.current.arma1 || gearRef.current.arma2);
+              attackTriggerRef.current = hasWeapon ? 'weapon' : 'kick';
+            }
           }
           return;
         }
 
         if (currentZoneRef.current === 'rescue_arena') {
-          if (raycaster.intersectObject(rescueArena.returnPortal.hitMesh, false).length > 0) {
-            onPortalInteractRef.current();
-            return;
-          }
-          if (raycaster.intersectObject(rescueArena.allyHitMesh, false).length > 0) {
-            onRescueAllyTapRef.current();
-            return;
+          if (rescueArena) {
+            if (raycaster.intersectObject(rescueArena.returnPortal.hitMesh, false).length > 0) {
+              onPortalInteractRef.current();
+              return;
+            }
+            if (raycaster.intersectObject(rescueArena.allyHitMesh, false).length > 0) {
+              onRescueAllyTapRef.current();
+              return;
+            }
           }
           const hasWeapon = Boolean(gearRef.current.arma1 || gearRef.current.arma2);
           attackTriggerRef.current = hasWeapon ? 'weapon' : 'kick';
@@ -854,16 +1102,35 @@ export function GameCanvas({
         }
 
         if (currentZoneRef.current === 'reincarnation_arena') {
-          const retDist = Math.hypot(
-            physicsState.x - reincarnationArena.returnPortalPosition.x,
-            physicsState.z - reincarnationArena.returnPortalPosition.z,
-          );
-          if (retDist <= 2.6) {
-            onPortalInteractRef.current();
-            return;
+          if (reincarnationArena) {
+            const retDist = Math.hypot(
+              physicsState.x - reincarnationArena.returnPortalPosition.x,
+              physicsState.z - reincarnationArena.returnPortalPosition.z,
+            );
+            if (retDist <= 2.6) {
+              onPortalInteractRef.current();
+              return;
+            }
           }
           const hasWeapon = Boolean(gearRef.current.arma1 || gearRef.current.arma2);
           attackTriggerRef.current = hasWeapon ? 'weapon' : 'kick';
+          return;
+        }
+
+        if (currentZoneRef.current === 'secret_vault' && secretVaultArena) {
+          if (raycaster.intersectObject(secretVaultArena.returnPortal.hitMesh, false).length > 0) {
+            onSecretPortalInteractRef.current();
+            return;
+          }
+          const tappedVaultNpc = secretVaultArena.hitTestNpc(raycaster);
+          if (tappedVaultNpc) {
+            onVaultNpcTapRef.current(tappedVaultNpc);
+            return;
+          }
+          if (raycaster.intersectObject(secretVaultArena.dummyNpc.group, true).length > 0) {
+            const hasWeapon = Boolean(gearRef.current.arma1 || gearRef.current.arma2);
+            attackTriggerRef.current = hasWeapon ? 'weapon' : 'kick';
+          }
           return;
         }
 
@@ -879,6 +1146,15 @@ export function GameCanvas({
             onBossPortalInteractRef.current();
             return;
           }
+        }
+
+        if (raycaster.intersectObject(secretAltarPortal.hitMesh, false).length > 0) {
+          if (secretPortalUnlockedRef.current) {
+            onSecretPortalInteractRef.current();
+          } else {
+            onSecretAltarInteractRef.current();
+          }
+          return;
         }
 
         if (raycaster.intersectObject(missionGiverNpc.hitMesh, false).length > 0) {
@@ -933,12 +1209,33 @@ export function GameCanvas({
       renderer.setSize(w, h);
     };
 
+    let frameId = 0;
+    let disposed = false;
+    let contextLost = false;
+    let firstFrameLogged = false;
+
+    window.__logBootEvent?.(
+      '09_cemetery_scene_ready',
+      `buildMs=${Math.round(performance.now() - sceneStartMs)}`,
+    );
+
     const onContextLost = (e: Event) => {
       e.preventDefault();
-      setWebglError(true);
+      contextLost = true;
+      cancelAnimationFrame(frameId);
+      clearTimeout(frameId);
+      window.__logBootEvent?.('WARN_webgl_context_lost');
+      setWebglRecovering(true);
     };
     const onContextRestored = () => {
+      if (disposed) return;
+      contextLost = false;
+      window.__logBootEvent?.('INFO_webgl_context_restored');
+      setWebglRecovering(false);
       setWebglError(false);
+      onResize();
+      clock.getDelta();
+      tick();
     };
 
     window.addEventListener('keydown', onKeyDown);
@@ -951,15 +1248,13 @@ export function GameCanvas({
     renderer.domElement.addEventListener('webglcontextlost', onContextLost);
     renderer.domElement.addEventListener('webglcontextrestored', onContextRestored);
 
-    if (!isSoftwareGl) {
+    if (!isSoftwareGl && !isMobileGpu) {
       renderer.compile(scene, camera);
     }
 
     camera.position.set(0, 4.2, 8.6);
     camera.lookAt(physicsState.x, physicsState.y + 1.15, physicsState.z);
 
-    let frameId = 0;
-    let disposed = false;
     let footstepAccum = 0;
     let hudAccum = 0;
     // Dynamic Halo Crimson Timer: turns crimson red on any enemy kill; decays back to pure white after 30s without attacking
@@ -988,7 +1283,7 @@ export function GameCanvas({
       const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
       gl.flush();
       const poll = () => {
-        if (disposed) return;
+        if (disposed || contextLost) return;
         const state = sync && gl.getSyncParameter(sync, gl.SYNC_STATUS);
         if (state === gl.UNSIGNALED) {
           frameId = window.setTimeout(poll, 5);
@@ -1001,7 +1296,7 @@ export function GameCanvas({
     }
 
     function tick() {
-      if (disposed) return;
+      if (disposed || contextLost) return;
       const dt = Math.min(clock.getDelta(), 0.05);
       const elapsed = clock.getElapsedTime();
       const zone = currentZoneRef.current;
@@ -1036,15 +1331,17 @@ export function GameCanvas({
       }
 
       const activeWorldPhysics =
-        zone === 'trial_arena'
+        zone === 'trial_arena' && trialRealm
           ? trialRealm.physics
-          : zone === 'boss_arena'
+          : zone === 'boss_arena' && bossArena
             ? bossArena.physics
-            : zone === 'rescue_arena'
+            : zone === 'rescue_arena' && rescueArena
               ? rescueArena.physics
               : zone === 'reincarnation_arena'
                 ? reincarnationArenaPhysics
-                : world.physics;
+                : zone === 'secret_vault' && secretVaultArena
+                  ? secretVaultArena.physics
+                  : world.physics;
 
       stepPlayerPhysics(
         physicsState,
@@ -1072,20 +1369,22 @@ export function GameCanvas({
       }
 
       // Process Combat Attack Input (High Kick or Hand Weapon Swing)
+      const activeDummy =
+        zone === 'secret_vault' && secretVaultArena ? secretVaultArena.dummyNpc : trainingNpc;
       const npcDist = Math.hypot(
-        physicsState.x - trainingNpc.position.x,
-        physicsState.z - trainingNpc.position.z,
+        physicsState.x - activeDummy.position.x,
+        physicsState.z - activeDummy.position.z,
       );
       const nearestTrialEnemy =
-        zone === 'trial_arena'
+        zone === 'trial_arena' && trialRealm
           ? trialRealm.getNearestAliveEnemy(physicsState.x, physicsState.z)
           : null;
       const bossStatus =
-        zone === 'boss_arena'
+        zone === 'boss_arena' && bossArena
           ? bossArena.getBossStatus(physicsState.x, physicsState.z)
           : null;
       const nearestReincarnationEnemy =
-        zone === 'reincarnation_arena'
+        zone === 'reincarnation_arena' && reincarnationArena
           ? reincarnationArena.getNearestAliveEnemy(physicsState.x, physicsState.z)
           : null;
 
@@ -1129,10 +1428,10 @@ export function GameCanvas({
             lastRescueNearest.x - physicsState.x,
             lastRescueNearest.z - physicsState.z,
           );
-        } else if (zone === 'cemetery' && npcDist <= cemeteryAimRange) {
+        } else if ((zone === 'cemetery' || zone === 'secret_vault') && npcDist <= cemeteryAimRange) {
           physicsState.facingAngle = Math.atan2(
-            trainingNpc.position.x - physicsState.x,
-            trainingNpc.position.z - physicsState.z,
+            activeDummy.position.x - physicsState.x,
+            activeDummy.position.z - physicsState.z,
           );
         }
         const started = elid.triggerAttack(attackReq);
@@ -1147,6 +1446,14 @@ export function GameCanvas({
             const hasWeapon = Boolean(gearRef.current.arma1 || gearRef.current.arma2);
             gameAudio.playWeaponSwing(hasWeapon);
           }
+        }
+      }
+
+      if (shieldGuardTriggerRef.current) {
+        shieldGuardTriggerRef.current = false;
+        const guardStarted = elid.triggerShieldGuard();
+        if (guardStarted) {
+          gameAudio.playShieldBlock(true);
         }
       }
 
@@ -1186,11 +1493,11 @@ export function GameCanvas({
             y: 2.25,
             z: bossStatus.z,
           };
-        } else if (zone === 'cemetery' && npcDist <= skillAimRange) {
+        } else if ((zone === 'cemetery' || zone === 'secret_vault') && npcDist <= skillAimRange) {
           lockedSkillTarget = {
-            x: trainingNpc.position.x,
+            x: activeDummy.position.x,
             y: 1.22,
-            z: trainingNpc.position.z,
+            z: activeDummy.position.z,
           };
         }
 
@@ -1260,7 +1567,7 @@ export function GameCanvas({
           targetBurnAcc = 0;
         }
 
-        if (zone === 'reincarnation_arena') {
+        if (zone === 'reincarnation_arena' && reincarnationArena) {
           const rRes = reincarnationArena.applyPlayerHit(
             physicsState.x,
             physicsState.z,
@@ -1295,7 +1602,7 @@ export function GameCanvas({
             }
             forceHudFlush = true;
           }
-        } else if (zone === 'trial_arena') {
+        } else if (zone === 'trial_arena' && trialRealm) {
           const res = trialRealm.applyHitToNearest(
             physicsState.x,
             physicsState.z,
@@ -1322,7 +1629,7 @@ export function GameCanvas({
             }
             forceHudFlush = true;
           }
-        } else if (zone === 'boss_arena') {
+        } else if (zone === 'boss_arena' && bossArena) {
           const res = bossArena.applyHit(
             physicsState.x,
             physicsState.z,
@@ -1349,7 +1656,7 @@ export function GameCanvas({
             }
             forceHudFlush = true;
           }
-        } else if (zone === 'rescue_arena') {
+        } else if (zone === 'rescue_arena' && rescueArena) {
           const res = rescueArena.applyHitToNearest(
             physicsState.x,
             physicsState.z,
@@ -1375,7 +1682,7 @@ export function GameCanvas({
             forceHudFlush = true;
           }
         } else if (npcDist <= skillRange) {
-          const dummyRes = trainingNpc.applyHit(
+          const dummyRes = activeDummy.applyHit(
             totalSkillDmg,
             physicsState.x,
             physicsState.z,
@@ -1386,7 +1693,7 @@ export function GameCanvas({
           gameAudio.playHitImpact(false, true);
           if (dummyRes.defeated) {
             const expGain = getMonsterExpReward(dummyRes.level, playerLevelRef.current, 'training');
-            onExpEarnedRef.current?.(expGain, `Guardián Nv.${dummyRes.level}`);
+            onExpEarnedRef.current?.(expGain, `Pruebas Nv.${dummyRes.level}`);
           }
           lastHitId += 1;
           lastDamage = totalSkillDmg;
@@ -1406,18 +1713,18 @@ export function GameCanvas({
         if (targetBurnAcc >= 1.0) {
           targetBurnAcc -= 1.0;
           const bDmg = Math.max(10, Math.round(targetBurnDps));
-          if (zone === 'cemetery' && npcDist <= 16) {
-            const burnDummyRes = trainingNpc.applyHit(bDmg, physicsState.x, physicsState.z, 'weapon', false);
+          if ((zone === 'cemetery' || zone === 'secret_vault') && npcDist <= 16) {
+            const burnDummyRes = activeDummy.applyHit(bDmg, physicsState.x, physicsState.z, 'weapon', false);
             if (burnDummyRes.defeated) {
               const expGain = getMonsterExpReward(burnDummyRes.level, playerLevelRef.current, 'training');
-              onExpEarnedRef.current?.(expGain, `Guardián Nv.${burnDummyRes.level}`);
+              onExpEarnedRef.current?.(expGain, `Pruebas Nv.${burnDummyRes.level}`);
             }
             lastHitId += 1;
             lastDamage = bDmg;
             lastHitCrit = false;
             lastAttackLabel = '🔥 Quemadura';
             forceHudFlush = true;
-          } else if (zone === 'boss_arena') {
+          } else if (zone === 'boss_arena' && bossArena) {
             const bRes = bossArena.applyHit(physicsState.x, physicsState.z, 24, bDmg, 'weapon', false);
             if (bRes.hit) {
               lastHitId += 1;
@@ -1434,7 +1741,7 @@ export function GameCanvas({
               }
               forceHudFlush = true;
             }
-          } else if (zone === 'trial_arena') {
+          } else if (zone === 'trial_arena' && trialRealm) {
             const tRes = trialRealm.applyHitToNearest(physicsState.x, physicsState.z, 22, bDmg, 'weapon', false);
             if (tRes.hit) {
               lastHitId += 1;
@@ -1451,7 +1758,7 @@ export function GameCanvas({
               }
               forceHudFlush = true;
             }
-          } else if (zone === 'rescue_arena') {
+          } else if (zone === 'rescue_arena' && rescueArena) {
             const qRes = rescueArena.applyHitToNearest(physicsState.x, physicsState.z, 22, bDmg, 'weapon', false);
             if (qRes.hit) {
               lastHitId += 1;
@@ -1526,10 +1833,10 @@ export function GameCanvas({
             ty = 2.25;
             tz = bossStatus.z;
             lockedOntoEnemy = true;
-          } else if (zone === 'cemetery' && npcDist <= 22.0) {
-            tx = trainingNpc.position.x;
+          } else if ((zone === 'cemetery' || zone === 'secret_vault') && npcDist <= 22.0) {
+            tx = activeDummy.position.x;
             ty = 1.22;
-            tz = trainingNpc.position.z;
+            tz = activeDummy.position.z;
             lockedOntoEnemy = true;
           }
           if (lockedOntoEnemy) {
@@ -1546,7 +1853,7 @@ export function GameCanvas({
         const bossHitRange = hit.isRanged ? 28.0 : 3.6;
         const cemeteryHitRange = hit.isRanged ? 22.0 : 2.95;
 
-        if (zone === 'trial_arena') {
+        if (zone === 'trial_arena' && trialRealm) {
           const res = trialRealm.applyHitToNearest(
             physicsState.x,
             physicsState.z,
@@ -1587,7 +1894,7 @@ export function GameCanvas({
             }
             forceHudFlush = true;
           }
-        } else if (zone === 'rescue_arena') {
+        } else if (zone === 'rescue_arena' && rescueArena) {
           const res = rescueArena.applyHitToNearest(
             physicsState.x,
             physicsState.z,
@@ -1618,7 +1925,7 @@ export function GameCanvas({
             }
             forceHudFlush = true;
           }
-        } else if (zone === 'boss_arena') {
+        } else if (zone === 'boss_arena' && bossArena) {
           const res = bossArena.applyHit(
             physicsState.x,
             physicsState.z,
@@ -1656,7 +1963,7 @@ export function GameCanvas({
             }
             forceHudFlush = true;
           }
-        } else if (zone === 'reincarnation_arena') {
+        } else if (zone === 'reincarnation_arena' && reincarnationArena) {
           const rRange = hit.isRanged ? 32.0 : 3.8;
           const rRes = reincarnationArena.applyPlayerHit(
             physicsState.x,
@@ -1694,7 +2001,7 @@ export function GameCanvas({
             forceHudFlush = true;
           }
         } else if (npcDist <= cemeteryHitRange) {
-          const dummyRes = trainingNpc.applyHit(
+          const dummyRes = activeDummy.applyHit(
             finalDmg,
             physicsState.x,
             physicsState.z,
@@ -1709,14 +2016,14 @@ export function GameCanvas({
             ? getMonsterExpReward(dummyRes.level, playerLevelRef.current, 'training')
             : 0;
           if (dummyRes.defeated) {
-            onExpEarnedRef.current?.(dummyExpGain, `Guardián Nv.${dummyRes.level}`);
+            onExpEarnedRef.current?.(dummyExpGain, `Pruebas Nv.${dummyRes.level}`);
           }
 
           lastHitId += 1;
           lastDamage = finalDmg;
           lastHitCrit = isCrit;
           lastAttackLabel = dummyRes.defeated
-            ? `¡Guardián derrotado! (+${dummyExpGain} EXP)`
+            ? `¡Muñeco derrotado! (+${dummyExpGain} EXP)`
             : attackLabel;
           forceHudFlush = true;
         }
@@ -1732,6 +2039,9 @@ export function GameCanvas({
       let nearClassVendor: PlayableClassId | null = null;
       let nearPortal = false;
       let nearBossPortal = false;
+      let nearSecretAltar = false;
+      let nearSecretPortal = false;
+      let nearVaultNpc: SecretVaultNpcId | null = null;
       let rescueSnapshot: PlayerHudSnapshot['rescue'] = undefined;
       let reincarnationSnapshot: PlayerHudSnapshot['reincarnation'] = undefined;
       let reincarnationFocusedTarget: PlayerHudSnapshot['targetNpc'] | null = null;
@@ -1845,7 +2155,50 @@ export function GameCanvas({
           nearBossPortal = bDist <= 1.75;
           bossPortal.update(dt, elapsed, nearBossPortal);
         }
-      } else if (zone === 'boss_arena') {
+
+        const secretDist = Math.hypot(
+          physicsState.x - secretAltarPos.x,
+          physicsState.z - secretAltarPos.z,
+        );
+        const nearSecretSpot = secretDist <= 2.35;
+        nearSecretAltar = !secretPortalUnlockedRef.current && nearSecretSpot;
+        nearSecretPortal = secretPortalUnlockedRef.current && nearSecretSpot;
+        secretAltarPortal.update(dt, elapsed, nearSecretSpot);
+      } else if (zone === 'secret_vault') {
+        if (secretVaultArena) {
+          const retDist = Math.hypot(
+            physicsState.x - secretVaultArena.returnPortalPosition.x,
+            physicsState.z - secretVaultArena.returnPortalPosition.z,
+          );
+          nearSecretPortal = retDist <= 2.35;
+          nearVaultNpc = secretVaultArena.getNearestNpc(physicsState.x, physicsState.z, 2.55);
+          secretVaultArena.update(dt, elapsed, physicsState.x, physicsState.z, nearSecretPortal);
+        }
+      }
+
+      const handleIncomingEnemyHit = (
+        rawDamage: number,
+        attackerName: string,
+        isGroupAttack: boolean,
+      ) => {
+        if (rawDamage <= 0) return;
+        if (elid.isShieldBlocking()) {
+          const defPower = Math.max(1, Math.round(playerDefRef.current));
+          const blocked = Math.min(rawDamage, defPower);
+          const remaining = Math.max(0, Math.round(rawDamage - blocked));
+          elid.triggerBlockImpact();
+          gameAudio.playShieldBlock(remaining === 0);
+          onShieldBlockedRef.current?.(blocked, remaining, attackerName);
+          if (remaining > 0) {
+            onPlayerDamagedRef.current(remaining, attackerName, isGroupAttack);
+          }
+          return;
+        }
+        gameAudio.playPlayerDamaged();
+        onPlayerDamagedRef.current(rawDamage, attackerName, isGroupAttack);
+      };
+
+      if (zone === 'boss_arena' && bossArena) {
         const retDist = Math.hypot(
           physicsState.x - bossArena.returnPortal.position.x,
           physicsState.z - bossArena.returnPortal.position.z,
@@ -1860,14 +2213,13 @@ export function GameCanvas({
           nearBossPortal,
         );
         if (bossTick.playerDamageTaken > 0) {
-          gameAudio.playPlayerDamaged();
-          onPlayerDamagedRef.current(
+          handleIncomingEnemyHit(
             bossTick.playerDamageTaken,
             bossTick.attackerName,
             bossTick.attackKind === 'shockwave',
           );
         }
-      } else if (zone === 'rescue_arena') {
+      } else if (zone === 'rescue_arena' && rescueArena) {
         const retDist = Math.hypot(
           physicsState.x - rescueArena.returnPortal.position.x,
           physicsState.z - rescueArena.returnPortal.position.z,
@@ -1889,8 +2241,7 @@ export function GameCanvas({
           canTalkToAlly: rescueTick.monstersAlive === 0 && rescueTick.nearAlly,
         };
         if (rescueTick.playerDamage > 0) {
-          gameAudio.playPlayerDamaged();
-          onPlayerDamagedRef.current(rescueTick.playerDamage, 'Acechador Sombrío', false);
+          handleIncomingEnemyHit(rescueTick.playerDamage, 'Acechador Sombrío', false);
         }
         if (rescueTick.allyJustProtected) {
           onRescueAllyProtectedRef.current();
@@ -1901,7 +2252,7 @@ export function GameCanvas({
           onRescueAllDefeatedRef.current();
           forceHudFlush = true;
         }
-      } else if (zone === 'reincarnation_arena') {
+      } else if (zone === 'reincarnation_arena' && reincarnationArena) {
         const rTick = reincarnationArena.update(
           dt,
           elapsed,
@@ -1914,8 +2265,7 @@ export function GameCanvas({
         reincarnationSnapshot = rTick.hud;
         reincarnationFocusedTarget = rTick.focusedEnemyHud;
         if (rTick.playerDamageTaken > 0) {
-          gameAudio.playPlayerDamaged();
-          onPlayerDamagedRef.current(
+          handleIncomingEnemyHit(
             rTick.playerDamageTaken,
             `Ascensión ${rTick.hud.tier}`,
             false,
@@ -1941,7 +2291,7 @@ export function GameCanvas({
           onReincarnationCompletedRef.current(tier);
           forceHudFlush = true;
         }
-      } else {
+      } else if (zone === 'trial_arena' && trialRealm) {
         const retDist = Math.hypot(
           physicsState.x - trialRealm.returnPortal.position.x,
           physicsState.z - trialRealm.returnPortal.position.z,
@@ -1949,8 +2299,7 @@ export function GameCanvas({
         nearPortal = retDist <= 1.65;
         const trialTick = trialRealm.update(dt, elapsed, physicsState.x, physicsState.z, nearPortal);
         if (trialTick.playerDamageTaken > 0) {
-          gameAudio.playPlayerDamaged();
-          onPlayerDamagedRef.current(
+          handleIncomingEnemyHit(
             trialTick.playerDamageTaken,
             trialTick.attackerName,
             trialTick.isGroupAttackHit,
@@ -1995,7 +2344,11 @@ export function GameCanvas({
         }
       }
       const audioZone =
-        zone === 'rescue_arena' || zone === 'reincarnation_arena' ? 'trial_arena' : zone;
+        zone === 'rescue_arena' || zone === 'reincarnation_arena'
+          ? 'trial_arena'
+          : zone === 'secret_vault'
+            ? 'cemetery'
+            : zone;
       gameAudio.updateBattleAmbience(audioZone, battleAudioIntensity, bossPhase2Active);
 
       // Gentle cinematic demo title orbit while title overlay is open
@@ -2032,13 +2385,20 @@ export function GameCanvas({
       camera.lookAt(_camTarget);
 
       renderer.render(scene, camera);
+      if (!firstFrameLogged) {
+        firstFrameLogged = true;
+        window.__logBootEvent?.(
+          '10_first_frame_rendered',
+          `totalInitMs=${Math.round(performance.now() - sceneStartMs)}`,
+        );
+      }
 
       // Throttled HUD sync
       hudAccum += dt;
       if (forceHudFlush || hudAccum >= 0.08) {
         hudAccum = 0;
         const liveBoss =
-          zone === 'boss_arena'
+          zone === 'boss_arena' && bossArena
             ? bossArena.getBossStatus(physicsState.x, physicsState.z)
             : null;
         const targetSnapshot =
@@ -2129,7 +2489,7 @@ export function GameCanvas({
                         isCrit: lastHitCrit,
                       }
                   : (() => {
-                      const npcStatus = trainingNpc.getStatus();
+                      const npcStatus = activeDummy.getStatus();
                       return {
                         name: npcStatus.name,
                         hp: npcStatus.hp,
@@ -2165,8 +2525,11 @@ export function GameCanvas({
           nearClassVendor,
           nearPortal,
           nearBossPortal,
+          nearSecretAltar,
+          nearSecretPortal,
+          nearVaultNpc,
           currentZone: zone,
-          trialEnemiesAlive: zone === 'trial_arena' ? trialRealm.getAliveCount() : 0,
+          trialEnemiesAlive: zone === 'trial_arena' && trialRealm ? trialRealm.getAliveCount() : 0,
           bossPhase: liveBoss ? liveBoss.phase : 1,
           bossDefeated: liveBoss ? !liveBoss.alive : false,
           bossDps: liveBoss ? liveBoss.dps : 0,
@@ -2212,10 +2575,12 @@ export function GameCanvas({
       classVendorNpcs.forEach((v) => v.dispose());
       cemeteryPortal.dispose();
       bossPortal.dispose();
-      trialRealm.dispose();
-      bossArena.dispose();
-      rescueArena.dispose();
-      reincarnationArena.dispose();
+      secretAltarPortal.dispose();
+      trialRealm?.dispose();
+      bossArena?.dispose();
+      rescueArena?.dispose();
+      reincarnationArena?.dispose();
+      secretVaultArena?.dispose();
       world.disposables.forEach((d) => d.dispose());
       envTex.dispose();
       renderer.dispose();
@@ -2223,21 +2588,36 @@ export function GameCanvas({
         container.removeChild(renderer.domElement);
       }
     };
-  }, [joystickRef, jumpTriggerRef, attackTriggerRef, skillTriggerRef]);
+  }, [joystickRef, jumpTriggerRef, attackTriggerRef, skillTriggerRef, rendererResetKey]);
 
-  if (webglError) {
-    return (
-      <div className="w-full h-full flex items-center justify-center bg-[#181c28] text-amber-100 p-6 text-center">
-        <div className="max-w-sm space-y-2">
-          <h2 className="font-display text-lg font-bold">Vista 3D no disponible</h2>
-          <p className="text-sm text-slate-300">
-            Tu dispositivo suspendió el contexto gráfico WebGL. Recarga la página para reiniciar el
-            escenario de Elid.
-          </p>
+  return (
+    <div className="w-full h-full relative">
+      <div ref={mountRef} className="w-full h-full relative" />
+      {(webglError || webglRecovering) && (
+        <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#0e121c]/95 text-amber-100 p-6 text-center">
+          <div className="max-w-sm rounded-xl border border-amber-400/40 bg-[#141a2b] p-5 space-y-3 shadow-2xl">
+            <h2 className="font-display text-lg font-bold text-amber-200">
+              {webglRecovering ? 'Recuperando gráficos 3D...' : 'Vista 3D suspendida'}
+            </h2>
+            <p className="text-xs text-slate-300 leading-relaxed">
+              {webglRecovering
+                ? 'El dispositivo pausó temporalmente la memoria gráfica WebGL. Tu progreso local sigue a salvo.'
+                : 'No se pudo iniciar el contexto gráfico WebGL en este intento. Tu progreso local está protegido.'}
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setWebglError(false);
+                setWebglRecovering(false);
+                setRendererResetKey((k) => k + 1);
+              }}
+              className="px-4 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs cursor-pointer transition-colors"
+            >
+              Reiniciar vista 3D
+            </button>
+          </div>
         </div>
-      </div>
-    );
-  }
-
-  return <div ref={mountRef} className="w-full h-full relative" />;
+      )}
+    </div>
+  );
 }

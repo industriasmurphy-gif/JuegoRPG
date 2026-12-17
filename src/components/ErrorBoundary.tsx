@@ -24,6 +24,10 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
 
   componentDidCatch(error: Error, info: React.ErrorInfo) {
     console.error('ErrorBoundary caught error:', error, info);
+    window.__logBootEvent?.(
+      'ERR_react_boundary',
+      `${error?.message || 'unknown'} | ${info?.componentStack?.slice(0, 180) || ''}`,
+    );
   }
 
   render() {

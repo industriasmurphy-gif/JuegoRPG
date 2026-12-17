@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUp,
   Backpack,
@@ -9,6 +9,7 @@ import {
   Eye,
   Flame,
   Gem,
+  Palette,
   Play,
   RotateCcw,
   ScrollText,
@@ -21,29 +22,157 @@ import {
   Swords,
   Volume2,
   VolumeX,
+  X,
   Zap,
 } from 'lucide-react';
-import { CharacterStatsModal, StatBreakdown } from './components/CharacterStatsModal';
-import { ClassMasterModal } from './components/ClassMasterModal';
-import { ClassVendorModal } from './components/ClassVendorModal';
-import { EquipmentInventoryModal } from './components/EquipmentInventoryModal';
-import { GameCanvas } from './components/GameCanvas';
+import type { StatBreakdown } from './components/CharacterStatsModal';
 import { ItemIcon } from './components/ItemIcon';
-import { CombineMode, MerchantModal } from './components/MerchantModal';
-import { MissionBoardModal, RescueDialogueModal } from './components/MissionModal';
-import { ReincarnationModal } from './components/ReincarnationModal';
-import { TechVendorModal } from './components/TechVendorModal';
+import type { CombineMode } from './components/MerchantModal';
 import { VirtualJoystick } from './components/VirtualJoystick';
-import {
-  CLASS_VENDOR_CATALOGS,
-  ClassShopOffer,
-  createPurchasedItemInstance,
-} from './data/classShops';
-import {
-  FUTURISTIC_SHOP_OFFERS,
-  FuturisticShopOffer,
-  createFuturisticItemInstance,
-} from './data/futuristicShop';
+import type { ClassShopOffer } from './data/classShops';
+import type { FuturisticShopOffer } from './data/futuristicShop';
+
+/** Retries dynamic ES module imports gently to absorb transient mobile/proxy Rate exceeded blips. */
+function retryImport<T>(loader: () => Promise<T>, attempts = 3): Promise<T> {
+  return loader().catch((err) => {
+    if (attempts <= 1) throw err;
+    const delayMs = (4 - attempts) * 550;
+    return new Promise<T>((resolve, reject) => {
+      window.setTimeout(() => {
+        retryImport(loader, attempts - 1).then(resolve, reject);
+      }, delayMs);
+    });
+  });
+}
+
+const GameCanvas = lazy(() => {
+  const load = (attempt = 0): Promise<{ default: typeof import('./components/GameCanvas').GameCanvas }> => {
+    const req =
+      attempt === 0 || !import.meta.env.DEV
+        ? () => import('./components/GameCanvas').then((m) => ({ default: m.GameCanvas }))
+        : () =>
+            (import(
+              /* @vite-ignore */ `/src/components/GameCanvas.tsx?retry=${attempt}&t=${Date.now()}`
+            ) as Promise<typeof import('./components/GameCanvas')>).then((m) => ({
+              default: m.GameCanvas,
+            }));
+    return req().catch((err) => {
+      window.__logBootEvent?.(
+        'WARN_gamecanvas_retry',
+        `attempt=${attempt + 1} err=${err instanceof Error ? err.message : String(err)}`,
+      );
+      if (attempt >= 4) throw err;
+      return new Promise((resolve, reject) => {
+        window.setTimeout(() => {
+          load(attempt + 1).then(resolve, reject);
+        }, (attempt + 1) * 900);
+      });
+    });
+  };
+  return load(0);
+});
+
+const CharacterStatsModal = lazy(() =>
+  retryImport(() =>
+    import('./components/CharacterStatsModal').then((m) => ({ default: m.CharacterStatsModal })),
+  ),
+);
+const ClassMasterModal = lazy(() =>
+  retryImport(() =>
+    import('./components/ClassMasterModal').then((m) => ({ default: m.ClassMasterModal })),
+  ),
+);
+const ClassVendorModal = lazy(() =>
+  retryImport(() =>
+    import('./components/ClassVendorModal').then((m) => ({ default: m.ClassVendorModal })),
+  ),
+);
+const EquipmentInventoryModal = lazy(() =>
+  retryImport(() =>
+    import('./components/EquipmentInventoryModal').then((m) => ({
+      default: m.EquipmentInventoryModal,
+    })),
+  ),
+);
+const MerchantModal = lazy(() =>
+  retryImport(() =>
+    import('./components/MerchantModal').then((m) => ({ default: m.MerchantModal })),
+  ),
+);
+const MissionBoardModal = lazy(() =>
+  retryImport(() =>
+    import('./components/MissionModal').then((m) => ({ default: m.MissionBoardModal })),
+  ),
+);
+const RescueDialogueModal = lazy(() =>
+  retryImport(() =>
+    import('./components/MissionModal').then((m) => ({ default: m.RescueDialogueModal })),
+  ),
+);
+const ReincarnationModal = lazy(() =>
+  retryImport(() =>
+    import('./components/ReincarnationModal').then((m) => ({ default: m.ReincarnationModal })),
+  ),
+);
+const TechVendorModal = lazy(() =>
+  retryImport(() =>
+    import('./components/TechVendorModal').then((m) => ({ default: m.TechVendorModal })),
+  ),
+);
+const SecretPortalModal = lazy(() =>
+  retryImport(() =>
+    import('./components/SecretVaultModals').then((m) => ({ default: m.SecretPortalModal })),
+  ),
+);
+const SecretVaultNpcModal = lazy(() =>
+  retryImport(() =>
+    import('./components/SecretVaultModals').then((m) => ({ default: m.SecretVaultNpcModal })),
+  ),
+);
+const ColorblindModeModal = lazy(() =>
+  retryImport(() =>
+    import('./components/SecretVaultModals').then((m) => ({ default: m.ColorblindModeModal })),
+  ),
+);
+
+const CLASS_VENDOR_BUTTON_META: Record<
+  PlayableClassId,
+  { className: string; buttonClass: string }
+> = {
+  caballero: {
+    className: 'Caballero',
+    buttonClass: 'bg-rose-600 hover:bg-rose-500 border-rose-300/60 text-white',
+  },
+  tanque: {
+    className: 'Tanque',
+    buttonClass: 'bg-sky-600 hover:bg-sky-500 border-sky-300/60 text-white',
+  },
+  mago: {
+    className: 'Mago',
+    buttonClass: 'bg-fuchsia-600 hover:bg-fuchsia-500 border-fuchsia-300/60 text-white',
+  },
+  arquero: {
+    className: 'Arquero',
+    buttonClass: 'bg-emerald-600 hover:bg-emerald-500 border-emerald-300/60 text-white',
+  },
+  armero: {
+    className: 'Armero',
+    buttonClass: 'bg-amber-500 hover:bg-amber-400 border-amber-200/70 text-slate-950',
+  },
+};
+
+function cloneShopItemInstance(template: GameItem): GameItem {
+  const uniqueSuffix = `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+  return {
+    ...template,
+    id: `${template.id}_${uniqueSuffix}`,
+    stats: { ...(template.stats ?? {}) },
+    allowedSlots: template.allowedSlots ? [...template.allowedSlots] : undefined,
+    effects: template.effects ? [...template.effects] : undefined,
+    socketedGems: template.socketedGems ? template.socketedGems.map((g) => ({ ...g })) : undefined,
+    socketedGem: template.socketedGem ? { ...template.socketedGem } : undefined,
+  };
+}
 import {
   GEM_CATALOG,
   MAX_GEM_LEVEL,
@@ -62,6 +191,7 @@ import {
   CROWN_IMPERIAL_CRIMSON,
   CROWN_KING_ARTHUR,
   EMPTY_EQUIPMENT,
+  GOLD_TRIMMED_SKULL_HOOD,
   REENCARNACION_WINGS_BY_ID,
   RELIC_SENTINEL_HEART,
   getEffectiveRequiredClass,
@@ -69,6 +199,8 @@ import {
   getReencarnacionTier,
   hasWingEffect,
   isRoyalCrownStyle,
+  isShieldVisual,
+  isUniversalHeadgearStyle,
   resolveWeaponEquipSlot,
 } from './data/items';
 import {
@@ -102,6 +234,7 @@ import {
 } from './data/skills';
 import { gameAudio } from './game/audio';
 import {
+  clearLegacyIndexedDbSave,
   downloadLocalSaveBackup,
   readIndexedDbSave,
   writeIndexedDbSave,
@@ -111,6 +244,7 @@ import {
   AttackType,
   CharacterClassId,
   ClassQuestState,
+  ColorblindMode,
   EquipmentSlot,
   EquippedGear,
   GameItem,
@@ -121,26 +255,40 @@ import {
   PlayerHudSnapshot,
   ReincarnationTier,
   RescueMissionStatus,
+  SecretVaultNpcId,
   SkillDefinition,
   SubclassId,
   WorldZone,
 } from './types/game';
 
-const STORAGE_KEY = 'jotana_rpg_state_v1';
+const LEGACY_STORAGE_KEYS = ['jotana_rpg_state_v1'];
+const STORAGE_KEY = 'elid_rpg_state_v2';
+const SAVE_SCHEMA_VERSION = 2;
 const STARTING_GOLD = 3000000;
 const STARTER_GEM_POUCH: GemPouch = {};
+const VALID_COLORBLIND_MODES: ReadonlySet<ColorblindMode> = new Set([
+  'off',
+  'deuteranopia',
+  'protanopia',
+  'tritanopia',
+  'high_contrast',
+]);
+const VALID_CLASSES: ReadonlySet<CharacterClassId> = new Set([
+  'sin_clase',
+  'caballero',
+  'tanque',
+  'mago',
+  'arquero',
+  'armero',
+]);
+const VALID_EQUIPMENT_SLOTS: ReadonlySet<string> = new Set(Object.keys(EMPTY_EQUIPMENT));
 
 interface SavedProgress {
+  schemaVersion: number;
   equippedGear: EquippedGear;
   inventory: GameItem[];
   gold: number;
   gemPouch: GemPouch;
-  lv15TestGemsGranted?: boolean;
-  starterLv1GemsCleaned?: boolean;
-  fullGemTestKitApplied?: boolean;
-  cleanGoldOnlyApplied?: boolean;
-  royalCrownGranted?: boolean;
-  twoRoyalCrownsGranted?: boolean;
   characterClass: CharacterClassId;
   subclass?: SubclassId | null;
   completedClasses: PlayableClassId[];
@@ -153,6 +301,8 @@ interface SavedProgress {
   allocatedStats?: AllocatedStatPoints;
   activeQuest: ClassQuestState | null;
   rescueMissionStatus?: RescueMissionStatus;
+  secretPortalUnlocked?: boolean;
+  colorblindMode?: ColorblindMode;
   lastPosition?: { x: number; z: number };
 }
 
@@ -163,8 +313,55 @@ function createFreshRoyalCrowns(): GameItem[] {
   }));
 }
 
+function createFreshCleanProgress(): SavedProgress {
+  return {
+    schemaVersion: SAVE_SCHEMA_VERSION,
+    equippedGear: { ...EMPTY_EQUIPMENT },
+    inventory: createFreshRoyalCrowns(),
+    gold: STARTING_GOLD,
+    gemPouch: { ...STARTER_GEM_POUCH },
+    characterClass: 'sin_clase',
+    subclass: null,
+    completedClasses: [],
+    learnedSkillIds: [],
+    completedReincarnations: [],
+    permanentStats: { ...EMPTY_PERMANENT_STATS },
+    level: 1,
+    exp: 0,
+    unspentStatPoints: 0,
+    allocatedStats: { ...EMPTY_ALLOCATED_POINTS },
+    activeQuest: null,
+    rescueMissionStatus: 'available',
+    secretPortalUnlocked: false,
+    colorblindMode: 'off',
+  };
+}
+
+function sanitizeFiniteNumber(value: unknown, fallback: number, min = 0, max = Number.MAX_SAFE_INTEGER): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
+  return Math.max(min, Math.min(max, value));
+}
+
+function sanitizeItemStats(rawStats: unknown): GameItem['stats'] {
+  if (!rawStats || typeof rawStats !== 'object') return {};
+  const s = rawStats as Record<string, unknown>;
+  const clean: GameItem['stats'] = {};
+  const keys = ['hp', 'sp', 'atk', 'def', 'vel', 'moveSpeed', 'critPct'] as const;
+  for (const key of keys) {
+    const val = s[key];
+    if (typeof val === 'number' && Number.isFinite(val)) {
+      clean[key] = val;
+    }
+  }
+  return clean;
+}
+
 function syncSavedItem(item: GameItem | null | undefined): GameItem | null {
-  if (!item) return null;
+  if (!item || typeof item !== 'object') return null;
+  if (typeof item.id !== 'string' || !item.id.trim()) return null;
+  if (typeof item.name !== 'string' || !item.name.trim()) return null;
+  if (typeof item.slot !== 'string' || !VALID_EQUIPMENT_SLOTS.has(item.slot)) return null;
+
   const template = REENCARNACION_WINGS_BY_ID[item.id];
   if (template) {
     return { ...template, stats: { ...template.stats }, effects: [...(template.effects ?? [])] };
@@ -175,12 +372,16 @@ function syncSavedItem(item: GameItem | null | undefined): GameItem | null {
   if (item.id === CROWN_IMPERIAL_CRIMSON.id) {
     return { ...CROWN_IMPERIAL_CRIMSON, stats: {} };
   }
-  let normalized: GameItem = item;
-  if (item.slot === 'anillo1' || item.slot === 'anillo2') {
+  let normalized: GameItem = {
+    ...item,
+    description: typeof item.description === 'string' ? item.description : '',
+    stats: sanitizeItemStats(item.stats),
+  };
+  if (normalized.slot === 'anillo1' || normalized.slot === 'anillo2') {
     normalized = {
-      ...item,
-      name: item.name.replace(/^Anillo\b/i, 'Manilla'),
-      description: item.description
+      ...normalized,
+      name: normalized.name.replace(/^Anillo\b/i, 'Manilla'),
+      description: normalized.description
         .replace(/\bAnillo 1\b/g, 'Manilla 1')
         .replace(/\bAnillo 2\b/g, 'Manilla 2')
         .replace(/^Anillo\b/i, 'Manilla de muñeca'),
@@ -202,7 +403,7 @@ function getEquipBlockReason(
     return 'Toca "Aprender Habilidad" en este libro desde tu Mochila.';
   }
   if (isTrialLoanerWeapon(item)) return null;
-  if (item.slot === 'alas' || isRoyalCrownStyle(item.visualStyle)) {
+  if (item.slot === 'alas' || isUniversalHeadgearStyle(item.visualStyle)) {
     return null;
   }
   if (currentClass === 'sin_clase') {
@@ -212,16 +413,18 @@ function getEquipBlockReason(
 }
 
 function sanitizeEquipmentForClass(
-  rawGear: Partial<EquippedGear>,
-  rawInventory: GameItem[],
+  rawGear: Partial<EquippedGear> | null | undefined,
+  rawInventory: GameItem[] | null | undefined,
   currentClass: CharacterClassId,
   currentSubclass?: SubclassId | null,
 ): { equippedGear: EquippedGear; inventory: GameItem[]; unequippedCount: number } {
+  const safeGear = rawGear && typeof rawGear === 'object' ? rawGear : {};
+  const safeInv = Array.isArray(rawInventory) ? rawInventory : [];
   const mergedGear: EquippedGear = { ...EMPTY_EQUIPMENT };
   const movedToBag: GameItem[] = [];
 
   (Object.keys(EMPTY_EQUIPMENT) as EquipmentSlot[]).forEach((slot) => {
-    const synced = syncSavedItem(rawGear[slot]);
+    const synced = syncSavedItem(safeGear[slot]);
     if (!synced) {
       mergedGear[slot] = null;
       return;
@@ -253,7 +456,9 @@ function sanitizeEquipmentForClass(
     }
   }
 
-  const syncedInventory = rawInventory.map((it) => syncSavedItem(it) ?? it);
+  const syncedInventory = safeInv
+    .map((it) => syncSavedItem(it))
+    .filter((it): it is GameItem => it !== null);
   const existingIds = new Set(syncedInventory.map((it) => it.id));
   const uniqueMoved = movedToBag.filter((it) => !existingIds.has(it.id));
 
@@ -264,171 +469,121 @@ function sanitizeEquipmentForClass(
   };
 }
 
+function sanitizeSavedProgressObject(parsed: Partial<SavedProgress> | null | undefined): SavedProgress | null {
+  if (!parsed || typeof parsed !== 'object') return null;
+  if (!parsed.equippedGear || typeof parsed.equippedGear !== 'object' || !Array.isArray(parsed.inventory)) {
+    return null;
+  }
+
+  const loadedClass: CharacterClassId =
+    typeof parsed.characterClass === 'string' && VALID_CLASSES.has(parsed.characterClass as CharacterClassId)
+      ? (parsed.characterClass as CharacterClassId)
+      : 'sin_clase';
+  const loadedSubclass: SubclassId | null =
+    typeof parsed.subclass === 'string' && parsed.subclass in SUBCLASS_TRIALS
+      ? (parsed.subclass as SubclassId)
+      : null;
+
+  const sanitized = sanitizeEquipmentForClass(
+    parsed.equippedGear,
+    parsed.inventory,
+    loadedClass,
+    loadedSubclass,
+  );
+
+  const loadedPouch: GemPouch = {};
+  if (parsed.gemPouch && typeof parsed.gemPouch === 'object') {
+    for (const [k, v] of Object.entries(parsed.gemPouch)) {
+      if (typeof v === 'number' && Number.isFinite(v) && v > 0) {
+        loadedPouch[k] = Math.floor(v);
+      }
+    }
+  }
+
+  const perm = parsed.permanentStats && typeof parsed.permanentStats === 'object' ? parsed.permanentStats : EMPTY_PERMANENT_STATS;
+  const posX = parsed.lastPosition?.x;
+  const posZ = parsed.lastPosition?.z;
+  const validPos =
+    typeof posX === 'number' &&
+    Number.isFinite(posX) &&
+    typeof posZ === 'number' &&
+    Number.isFinite(posZ)
+      ? { x: Math.max(-22, Math.min(22, posX)), z: Math.max(-22, Math.min(22, posZ)) }
+      : undefined;
+
+  const safeColorblind: ColorblindMode =
+    typeof parsed.colorblindMode === 'string' && VALID_COLORBLIND_MODES.has(parsed.colorblindMode as ColorblindMode)
+      ? (parsed.colorblindMode as ColorblindMode)
+      : 'off';
+
+  return {
+    schemaVersion: SAVE_SCHEMA_VERSION,
+    equippedGear: sanitized.equippedGear,
+    inventory: sanitized.inventory,
+    gold: Math.floor(sanitizeFiniteNumber(parsed.gold, STARTING_GOLD, 0, 999999999)),
+    gemPouch: loadedPouch,
+    characterClass: loadedClass,
+    subclass: loadedSubclass,
+    completedClasses: Array.isArray(parsed.completedClasses)
+      ? (parsed.completedClasses as unknown[]).filter(
+          (c): c is PlayableClassId =>
+            typeof c === 'string' && c !== 'sin_clase' && VALID_CLASSES.has(c as CharacterClassId),
+        )
+      : [],
+    learnedSkillIds: Array.isArray(parsed.learnedSkillIds)
+      ? parsed.learnedSkillIds.filter((id): id is string => typeof id === 'string')
+      : [],
+    completedReincarnations: Array.isArray(parsed.completedReincarnations)
+      ? parsed.completedReincarnations.filter((r): r is ReincarnationTier => r === 1 || r === 2 || r === 3)
+      : [],
+    permanentStats: {
+      hp: Math.floor(sanitizeFiniteNumber(perm.hp, 0, 0, 100000)),
+      sp: Math.floor(sanitizeFiniteNumber(perm.sp, 0, 0, 100000)),
+      atk: Math.floor(sanitizeFiniteNumber(perm.atk, 0, 0, 100000)),
+      def: Math.floor(sanitizeFiniteNumber(perm.def, 0, 0, 100000)),
+      vel: Math.floor(sanitizeFiniteNumber(perm.vel, 0, 0, 100000)),
+    },
+    level: Math.floor(sanitizeFiniteNumber(parsed.level, 1, 1, MAX_LEVEL)),
+    exp: Math.floor(sanitizeFiniteNumber(parsed.exp, 0, 0)),
+    unspentStatPoints: Math.floor(sanitizeFiniteNumber(parsed.unspentStatPoints, 0, 0, 10000)),
+    allocatedStats: sanitizeAllocatedPoints(parsed.allocatedStats),
+    activeQuest: parsed.activeQuest && typeof parsed.activeQuest === 'object' ? parsed.activeQuest : null,
+    rescueMissionStatus:
+      parsed.rescueMissionStatus === 'accepted' || parsed.rescueMissionStatus === 'completed'
+        ? parsed.rescueMissionStatus
+        : 'available',
+    secretPortalUnlocked: Boolean(parsed.secretPortalUnlocked),
+    colorblindMode: safeColorblind,
+    lastPosition: validPos,
+  };
+}
+
 function loadInitialProgress(): SavedProgress {
   try {
+    // Purge legacy v1 localStorage saves cleanly so obsolete/corrupted character data never interferes
+    for (const legacyKey of LEGACY_STORAGE_KEYS) {
+      if (localStorage.getItem(legacyKey) !== null) {
+        localStorage.removeItem(legacyKey);
+      }
+    }
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<SavedProgress>;
-      if (parsed && parsed.equippedGear && Array.isArray(parsed.inventory)) {
-        const preservedGold =
-          typeof parsed.gold === 'number' && parsed.gold > 0 ? parsed.gold : STARTING_GOLD;
-
-        // One-time migration: wipe legacy test items, leaving gold + both Royal Crowns
-        if (!parsed.cleanGoldOnlyApplied) {
-          return {
-            equippedGear: { ...EMPTY_EQUIPMENT },
-            inventory: createFreshRoyalCrowns(),
-            gold: preservedGold,
-            gemPouch: { ...STARTER_GEM_POUCH },
-            lv15TestGemsGranted: true,
-            starterLv1GemsCleaned: true,
-            fullGemTestKitApplied: true,
-            cleanGoldOnlyApplied: true,
-            royalCrownGranted: true,
-            twoRoyalCrownsGranted: true,
-            characterClass: parsed.characterClass ?? 'sin_clase',
-            completedClasses: Array.isArray(parsed.completedClasses) ? parsed.completedClasses : [],
-            learnedSkillIds: [],
-            completedReincarnations: [],
-            permanentStats:
-              parsed.permanentStats && typeof parsed.permanentStats === 'object'
-                ? {
-                    hp: parsed.permanentStats.hp ?? 0,
-                    sp: parsed.permanentStats.sp ?? 0,
-                    atk: parsed.permanentStats.atk ?? 0,
-                    def: parsed.permanentStats.def ?? 0,
-                    vel: parsed.permanentStats.vel ?? 0,
-                  }
-                : { ...EMPTY_PERMANENT_STATS },
-            activeQuest: parsed.activeQuest ?? null,
-            rescueMissionStatus: parsed.rescueMissionStatus ?? 'available',
-            lastPosition: parsed.lastPosition,
-          };
-        }
-
-        const loadedPouch: GemPouch =
-          parsed.gemPouch && typeof parsed.gemPouch === 'object'
-            ? { ...parsed.gemPouch }
-            : { ...STARTER_GEM_POUCH };
-
-        const loadedClass: CharacterClassId = parsed.characterClass ?? 'sin_clase';
-        const loadedSubclass: SubclassId | null =
-          parsed.subclass && parsed.subclass in SUBCLASS_TRIALS ? parsed.subclass : null;
-        const sanitized = sanitizeEquipmentForClass(
-          parsed.equippedGear,
-          parsed.inventory,
-          loadedClass,
-          loadedSubclass,
-        );
-        const syncedEquippedGear = sanitized.equippedGear;
-        let syncedInventory = sanitized.inventory;
-
-        // Ensure BOTH Corona del Rey Arturo (+15%) and Corona Imperial Carmesí (+18%) exist in inventory
-        if (!parsed.twoRoyalCrownsGranted) {
-          const missingCrowns = ALL_ROYAL_CROWNS.filter(
-            (crown) =>
-              syncedEquippedGear.casco?.id !== crown.id &&
-              !syncedInventory.some((it) => it.id === crown.id),
-          ).map((crown) => ({ ...crown, stats: {} }));
-          if (missingCrowns.length > 0) {
-            syncedInventory = [...missingCrowns, ...syncedInventory];
-          }
-        }
-
-        const loadedLearnedSkills: string[] = Array.isArray(parsed.learnedSkillIds)
-          ? parsed.learnedSkillIds
-          : [];
-        const loadedReincarnations: ReincarnationTier[] = Array.isArray(
-          parsed.completedReincarnations,
-        )
-          ? parsed.completedReincarnations
-          : [];
-
-        // Migration: if player already picked a class before skill books existed, grant their 3 skill books
-        if (loadedClass !== 'sin_clase' && loadedLearnedSkills.length === 0) {
-          const classBooks = createClassSkillBooks(loadedClass);
-          const missingBooks = classBooks.filter(
-            (b) => !syncedInventory.some((it) => it.id === b.id),
-          );
-          if (missingBooks.length > 0) {
-            syncedInventory = [...missingBooks, ...syncedInventory];
-          }
-        }
-
-        return {
-          equippedGear: syncedEquippedGear,
-          inventory: syncedInventory,
-          gold: preservedGold,
-          gemPouch: loadedPouch,
-          lv15TestGemsGranted: true,
-          starterLv1GemsCleaned: true,
-          fullGemTestKitApplied: true,
-          cleanGoldOnlyApplied: true,
-          royalCrownGranted: true,
-          twoRoyalCrownsGranted: true,
-          characterClass: loadedClass,
-          subclass: loadedSubclass,
-          completedClasses: Array.isArray(parsed.completedClasses) ? parsed.completedClasses : [],
-          learnedSkillIds: loadedLearnedSkills,
-          completedReincarnations: loadedReincarnations,
-          permanentStats:
-            parsed.permanentStats && typeof parsed.permanentStats === 'object'
-              ? {
-                  hp: parsed.permanentStats.hp ?? 0,
-                  sp: parsed.permanentStats.sp ?? 0,
-                  atk: parsed.permanentStats.atk ?? 0,
-                  def: parsed.permanentStats.def ?? 0,
-                  vel: parsed.permanentStats.vel ?? 0,
-                }
-              : { ...EMPTY_PERMANENT_STATS },
-          level:
-            typeof parsed.level === 'number'
-              ? Math.max(1, Math.min(MAX_LEVEL, Math.floor(parsed.level)))
-              : 1,
-          exp: typeof parsed.exp === 'number' ? Math.max(0, Math.floor(parsed.exp)) : 0,
-          unspentStatPoints:
-            typeof parsed.unspentStatPoints === 'number'
-              ? Math.max(0, Math.floor(parsed.unspentStatPoints))
-              : 0,
-          allocatedStats: sanitizeAllocatedPoints(parsed.allocatedStats),
-          activeQuest: parsed.activeQuest ?? null,
-          rescueMissionStatus: parsed.rescueMissionStatus ?? 'available',
-          lastPosition:
-            parsed.lastPosition &&
-            typeof parsed.lastPosition.x === 'number' &&
-            typeof parsed.lastPosition.z === 'number'
-              ? { x: parsed.lastPosition.x, z: parsed.lastPosition.z }
-              : undefined,
-        };
+      if (parsed && parsed.schemaVersion === SAVE_SCHEMA_VERSION) {
+        const clean = sanitizeSavedProgressObject(parsed);
+        if (clean) return clean;
       }
+      // Corrupted or outdated save under v2 key -> reset cleanly
+      localStorage.removeItem(STORAGE_KEY);
     }
   } catch {
-    // Ignore storage read failure
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // Ignore storage errors
+    }
   }
-  return {
-    equippedGear: { ...EMPTY_EQUIPMENT },
-    inventory: createFreshRoyalCrowns(),
-    gold: STARTING_GOLD,
-    gemPouch: { ...STARTER_GEM_POUCH },
-    lv15TestGemsGranted: true,
-    starterLv1GemsCleaned: true,
-    fullGemTestKitApplied: true,
-    cleanGoldOnlyApplied: true,
-    royalCrownGranted: true,
-    twoRoyalCrownsGranted: true,
-    characterClass: 'sin_clase',
-    subclass: null,
-    completedClasses: [],
-    learnedSkillIds: [],
-    completedReincarnations: [],
-    permanentStats: { ...EMPTY_PERMANENT_STATS },
-    level: 1,
-    exp: 0,
-    unspentStatPoints: 0,
-    allocatedStats: { ...EMPTY_ALLOCATED_POINTS },
-    activeQuest: null,
-    rescueMissionStatus: 'available',
-  };
+  return createFreshCleanProgress();
 }
 
 export default function App() {
@@ -474,7 +629,26 @@ export default function App() {
   const [selectedReincarnationNpc, setSelectedReincarnationNpc] =
     useState<ReincarnationTier | null>(null);
   const [demoStarted, setDemoStarted] = useState(false);
+  const [mount3D, setMount3D] = useState(false);
   const [demoVictoryOpen, setDemoVictoryOpen] = useState(false);
+
+  // Mount the 3D Cemetery silently in the background AFTER the initial menu has painted
+  // (1.8s gap prevents Wave 1 + Wave 2 requests from colliding into proxy rate limits on mobile)
+  useEffect(() => {
+    window.__logBootEvent?.('04_app_mounted', `class=${initial.characterClass} lv=${initial.level ?? 1}`);
+    let rafId = 0;
+    let timerId = 0;
+    rafId = window.requestAnimationFrame(() => {
+      timerId = window.setTimeout(() => {
+        window.__logBootEvent?.('05_mount3d_triggered');
+        setMount3D(true);
+      }, 1800);
+    });
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.clearTimeout(timerId);
+    };
+  }, [initial.characterClass, initial.level]);
 
   const [savedPosition, setSavedPosition] = useState<{ x: number; z: number } | undefined>(
     initial.lastPosition,
@@ -492,6 +666,15 @@ export default function App() {
   const [isRescueDialogueOpen, setIsRescueDialogueOpen] = useState(false);
   const [isTechVendorOpen, setIsTechVendorOpen] = useState(false);
   const [activeClassVendor, setActiveClassVendor] = useState<PlayableClassId | null>(null);
+  const [secretPortalUnlocked, setSecretPortalUnlocked] = useState<boolean>(
+    Boolean(initial.secretPortalUnlocked),
+  );
+  const [isSecretPortalModalOpen, setIsSecretPortalModalOpen] = useState(false);
+  const [activeVaultNpc, setActiveVaultNpc] = useState<SecretVaultNpcId | null>(null);
+  const [colorblindMode, setColorblindMode] = useState<ColorblindMode>(
+    initial.colorblindMode ?? 'off',
+  );
+  const [isColorblindModalOpen, setIsColorblindModalOpen] = useState(false);
   const [muted, setMuted] = useState(false);
   const [cameraZoom, setCameraZoom] = useState<'close' | 'medium' | 'far'>('medium');
   const [bannerMessage, setBannerMessage] = useState<string | null>(
@@ -506,6 +689,7 @@ export default function App() {
   const joystickRef = useRef({ x: 0, y: 0 });
   const jumpTriggerRef = useRef(false);
   const attackTriggerRef = useRef<AttackType | null>(null);
+  const shieldGuardTriggerRef = useRef(false);
   const skillTriggerRef = useRef<ActiveSkillCast | null>(null);
 
   const { statBreakdown, bonusMoveSpeedPct, bonusCritPct, totalPercentBonus } = useMemo(() => {
@@ -670,6 +854,9 @@ export default function App() {
     nearReincarnationNpc: null,
     nearPortal: false,
     nearBossPortal: false,
+    nearSecretAltar: false,
+    nearSecretPortal: false,
+    nearVaultNpc: null,
     currentZone: 'cemetery',
     trialEnemiesAlive: 0,
     bossPhase: 1,
@@ -718,9 +905,10 @@ export default function App() {
     return () => window.clearTimeout(t);
   }, [hud.targetNpc.lastHitId]);
 
-  // Auto-recover from local IndexedDB backup if localStorage was cleared
+  // Purge legacy v1 IndexedDB backup once and auto-recover clean v2 backup if localStorage was cleared
   useEffect(() => {
     let cancelled = false;
+    void clearLegacyIndexedDbSave();
     try {
       const hasLocal = Boolean(localStorage.getItem(STORAGE_KEY));
       if (hasLocal) return;
@@ -728,45 +916,32 @@ export default function App() {
       return;
     }
     void readIndexedDbSave<SavedProgress>().then((recovered) => {
-      if (cancelled || !recovered || !recovered.equippedGear || !Array.isArray(recovered.inventory)) {
+      if (cancelled || !recovered || recovered.schemaVersion !== SAVE_SCHEMA_VERSION) {
         return;
       }
-      const recoveredClass: CharacterClassId = recovered.characterClass ?? 'sin_clase';
-      const recoveredSubclass: SubclassId | null =
-        recovered.subclass && recovered.subclass in SUBCLASS_TRIALS ? recovered.subclass : null;
-      const sanitizedRecovered = sanitizeEquipmentForClass(
-        recovered.equippedGear,
-        recovered.inventory,
-        recoveredClass,
-        recoveredSubclass,
-      );
-      setEquippedGear(sanitizedRecovered.equippedGear);
-      setInventory(sanitizedRecovered.inventory);
-      if (typeof recovered.gold === 'number') setGold(recovered.gold);
-      if (recovered.gemPouch) setGemPouch(recovered.gemPouch);
-      setCharacterClass(recoveredClass);
-      setSubclass(recoveredSubclass);
-      if (Array.isArray(recovered.completedClasses)) setCompletedClasses(recovered.completedClasses);
-      if (Array.isArray(recovered.learnedSkillIds)) setLearnedSkillIds(recovered.learnedSkillIds);
-      if (Array.isArray(recovered.completedReincarnations)) {
-        setCompletedReincarnations(recovered.completedReincarnations);
-      }
-      if (recovered.permanentStats) setPermanentStats(recovered.permanentStats);
-      if (typeof recovered.level === 'number') {
-        setLevel(Math.max(1, Math.min(MAX_LEVEL, Math.floor(recovered.level))));
-      }
-      if (typeof recovered.exp === 'number') setExp(Math.max(0, Math.floor(recovered.exp)));
-      if (typeof recovered.unspentStatPoints === 'number') {
-        setUnspentStatPoints(Math.max(0, Math.floor(recovered.unspentStatPoints)));
-      }
-      if (recovered.allocatedStats) {
-        setAllocatedStats(sanitizeAllocatedPoints(recovered.allocatedStats));
-      }
-      setActiveQuest(recovered.activeQuest ?? null);
-      if (recovered.rescueMissionStatus) setRescueMissionStatus(recovered.rescueMissionStatus);
-      if (recovered.lastPosition) {
-        lastSavedPosRef.current = recovered.lastPosition;
-        setSavedPosition(recovered.lastPosition);
+      const clean = sanitizeSavedProgressObject(recovered);
+      if (!clean) return;
+      setEquippedGear(clean.equippedGear);
+      setInventory(clean.inventory);
+      setGold(clean.gold);
+      setGemPouch(clean.gemPouch);
+      setCharacterClass(clean.characterClass);
+      setSubclass(clean.subclass ?? null);
+      setCompletedClasses(clean.completedClasses);
+      setLearnedSkillIds(clean.learnedSkillIds);
+      setCompletedReincarnations(clean.completedReincarnations);
+      setPermanentStats(clean.permanentStats);
+      setLevel(clean.level ?? 1);
+      setExp(clean.exp ?? 0);
+      setUnspentStatPoints(clean.unspentStatPoints ?? 0);
+      setAllocatedStats(clean.allocatedStats ?? { ...EMPTY_ALLOCATED_POINTS });
+      setActiveQuest(clean.activeQuest);
+      setRescueMissionStatus(clean.rescueMissionStatus ?? 'available');
+      setSecretPortalUnlocked(Boolean(clean.secretPortalUnlocked));
+      setColorblindMode(clean.colorblindMode ?? 'off');
+      if (clean.lastPosition) {
+        lastSavedPosRef.current = clean.lastPosition;
+        setSavedPosition(clean.lastPosition);
       }
     });
     return () => {
@@ -774,19 +949,14 @@ export default function App() {
     };
   }, []);
 
-  // Persist progress & last cemetery location locally (dual localStorage + IndexedDB, 0 credits)
+  // Persist progress & last cemetery location locally (clean v2 schema, debounced + immediate flush on exit)
   const buildLocalSavePayload = useCallback((): SavedProgress => {
     return {
+      schemaVersion: SAVE_SCHEMA_VERSION,
       equippedGear,
       inventory,
       gold,
       gemPouch,
-      lv15TestGemsGranted: true,
-      starterLv1GemsCleaned: true,
-      fullGemTestKitApplied: true,
-      cleanGoldOnlyApplied: true,
-      royalCrownGranted: true,
-      twoRoyalCrownsGranted: true,
       characterClass,
       subclass,
       completedClasses,
@@ -799,6 +969,8 @@ export default function App() {
       allocatedStats,
       activeQuest,
       rescueMissionStatus,
+      secretPortalUnlocked,
+      colorblindMode,
       lastPosition: savedPosition ?? lastSavedPosRef.current,
     };
   }, [
@@ -818,18 +990,46 @@ export default function App() {
     allocatedStats,
     activeQuest,
     rescueMissionStatus,
+    secretPortalUnlocked,
+    colorblindMode,
     savedPosition,
   ]);
 
+  const latestSavePayloadRef = useRef<SavedProgress>(initial);
+  latestSavePayloadRef.current = buildLocalSavePayload();
+
   useEffect(() => {
-    const payload = buildLocalSavePayload();
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
-    } catch {
-      // Ignore storage quota errors
-    }
-    void writeIndexedDbSave(payload);
+    const timer = window.setTimeout(() => {
+      const payload = latestSavePayloadRef.current;
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+      } catch {
+        // Ignore storage quota errors
+      }
+      void writeIndexedDbSave(payload);
+    }, 450);
+    return () => window.clearTimeout(timer);
   }, [buildLocalSavePayload]);
+
+  useEffect(() => {
+    const flushNow = () => {
+      const payload = latestSavePayloadRef.current;
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+      } catch {
+        // Ignore storage quota errors
+      }
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') flushNow();
+    };
+    window.addEventListener('pagehide', flushNow);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('pagehide', flushNow);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, []);
 
   const handleExportLocalSave = useCallback(() => {
     downloadLocalSaveBackup(buildLocalSavePayload());
@@ -840,51 +1040,35 @@ export default function App() {
     void file.text().then((text) => {
       try {
         const parsed = JSON.parse(text) as Partial<SavedProgress>;
-        if (!parsed || !parsed.equippedGear || !Array.isArray(parsed.inventory)) {
+        const clean = sanitizeSavedProgressObject(parsed);
+        if (!clean) {
           setBannerMessage('Archivo de respaldo no válido.');
           return;
         }
-        const importedClass: CharacterClassId = parsed.characterClass ?? 'sin_clase';
-        const importedSubclass: SubclassId | null =
-          parsed.subclass && parsed.subclass in SUBCLASS_TRIALS ? parsed.subclass : null;
-        const sanitizedImported = sanitizeEquipmentForClass(
-          parsed.equippedGear,
-          parsed.inventory,
-          importedClass,
-          importedSubclass,
-        );
-        setEquippedGear(sanitizedImported.equippedGear);
-        setInventory(sanitizedImported.inventory);
-        if (typeof parsed.gold === 'number') setGold(parsed.gold);
-        if (parsed.gemPouch && typeof parsed.gemPouch === 'object') setGemPouch(parsed.gemPouch);
-        setCharacterClass(importedClass);
-        setSubclass(importedSubclass);
-        if (Array.isArray(parsed.completedClasses)) setCompletedClasses(parsed.completedClasses);
-        if (Array.isArray(parsed.learnedSkillIds)) setLearnedSkillIds(parsed.learnedSkillIds);
-        if (Array.isArray(parsed.completedReincarnations)) {
-          setCompletedReincarnations(parsed.completedReincarnations);
-        }
-        if (parsed.permanentStats) setPermanentStats(parsed.permanentStats);
-        setLevel(
-          typeof parsed.level === 'number'
-            ? Math.max(1, Math.min(MAX_LEVEL, Math.floor(parsed.level)))
-            : 1,
-        );
-        setExp(typeof parsed.exp === 'number' ? Math.max(0, Math.floor(parsed.exp)) : 0);
-        setUnspentStatPoints(
-          typeof parsed.unspentStatPoints === 'number'
-            ? Math.max(0, Math.floor(parsed.unspentStatPoints))
-            : 0,
-        );
-        setAllocatedStats(sanitizeAllocatedPoints(parsed.allocatedStats));
-        setActiveQuest(parsed.activeQuest ?? null);
-        if (parsed.rescueMissionStatus) setRescueMissionStatus(parsed.rescueMissionStatus);
-        if (parsed.lastPosition) {
-          lastSavedPosRef.current = parsed.lastPosition;
-          setSavedPosition(parsed.lastPosition);
+        setEquippedGear(clean.equippedGear);
+        setInventory(clean.inventory);
+        setGold(clean.gold);
+        setGemPouch(clean.gemPouch);
+        setCharacterClass(clean.characterClass);
+        setSubclass(clean.subclass ?? null);
+        setCompletedClasses(clean.completedClasses);
+        setLearnedSkillIds(clean.learnedSkillIds);
+        setCompletedReincarnations(clean.completedReincarnations);
+        setPermanentStats(clean.permanentStats);
+        setLevel(clean.level ?? 1);
+        setExp(clean.exp ?? 0);
+        setUnspentStatPoints(clean.unspentStatPoints ?? 0);
+        setAllocatedStats(clean.allocatedStats ?? { ...EMPTY_ALLOCATED_POINTS });
+        setActiveQuest(clean.activeQuest);
+        setRescueMissionStatus(clean.rescueMissionStatus ?? 'available');
+        setSecretPortalUnlocked(Boolean(clean.secretPortalUnlocked));
+        setColorblindMode(clean.colorblindMode ?? 'off');
+        if (clean.lastPosition) {
+          lastSavedPosRef.current = clean.lastPosition;
+          setSavedPosition(clean.lastPosition);
         }
         setIsStatsOpen(false);
-        setBannerMessage('¡Partida local restaurada con éxito!');
+        setBannerMessage('¡Partida local restaurada y saneada con éxito!');
       } catch {
         setBannerMessage('No se pudo leer el archivo de respaldo.');
       }
@@ -904,6 +1088,9 @@ export default function App() {
         setIsTechVendorOpen(false);
         setSelectedReincarnationNpc(null);
         setActiveClassVendor(null);
+        setIsSecretPortalModalOpen(false);
+        setActiveVaultNpc(null);
+        setIsColorblindModalOpen(false);
       } else if (e.code === 'Escape') {
         setIsInventoryOpen(false);
         setIsStatsOpen(false);
@@ -914,6 +1101,9 @@ export default function App() {
         setIsTechVendorOpen(false);
         setSelectedReincarnationNpc(null);
         setActiveClassVendor(null);
+        setIsSecretPortalModalOpen(false);
+        setActiveVaultNpc(null);
+        setIsColorblindModalOpen(false);
         setDemoVictoryOpen(false);
       }
     };
@@ -927,7 +1117,7 @@ export default function App() {
 
   useEffect(() => {
     if (!bannerMessage) return;
-    const t = window.setTimeout(() => setBannerMessage(null), 5000);
+    const t = window.setTimeout(() => setBannerMessage(null), 3800);
     return () => window.clearTimeout(t);
   }, [bannerMessage]);
 
@@ -1369,7 +1559,7 @@ export default function App() {
         return;
       }
       setGold((prev) => Math.max(0, prev - offer.price));
-      const purchased = createFuturisticItemInstance(offer.item);
+      const purchased = cloneShopItemInstance(offer.item);
       if (equipImmediately && !getEquipBlockReason(purchased, characterClass)) {
         handleEquipItem(purchased, purchased.slot);
         showTimedBanner(`Adquirido y equipado: ${purchased.name}.`);
@@ -1391,55 +1581,57 @@ export default function App() {
       showTimedBanner('Elige una clase con Valerius (plaza central) antes de equipar el Set Aegis Vanguardia.');
       return;
     }
-    const nextGear: EquippedGear = { ...equippedGear };
-    let nextInventory = [...inventory];
-    let totalCost = 0;
-    const toBuy: FuturisticShopOffer[] = [];
+    void retryImport(() => import('./data/futuristicShop')).then(({ FUTURISTIC_SHOP_OFFERS }) => {
+      const nextGear: EquippedGear = { ...equippedGear };
+      let nextInventory = [...inventory];
+      let totalCost = 0;
+      const toBuy: FuturisticShopOffer[] = [];
 
-    for (const offer of FUTURISTIC_SHOP_OFFERS) {
-      const style = offer.item.visualStyle;
-      const alreadyEquipped = nextGear[offer.item.slot]?.visualStyle === style;
-      if (alreadyEquipped) continue;
+      for (const offer of FUTURISTIC_SHOP_OFFERS) {
+        const style = offer.item.visualStyle;
+        const alreadyEquipped = nextGear[offer.item.slot]?.visualStyle === style;
+        if (alreadyEquipped) continue;
 
-      const invIndex = nextInventory.findIndex((it) => it.visualStyle === style);
-      if (invIndex >= 0) {
-        const existing = nextInventory[invIndex];
-        nextInventory.splice(invIndex, 1);
-        const prevInSlot = nextGear[offer.item.slot];
+        const invIndex = nextInventory.findIndex((it) => it.visualStyle === style);
+        if (invIndex >= 0) {
+          const existing = nextInventory[invIndex];
+          nextInventory.splice(invIndex, 1);
+          const prevInSlot = nextGear[offer.item.slot];
+          if (prevInSlot) {
+            nextInventory = [prevInSlot, ...nextInventory];
+          }
+          nextGear[offer.item.slot] = existing;
+        } else {
+          totalCost += offer.price;
+          toBuy.push(offer);
+        }
+      }
+
+      if (gold < totalCost) {
+        showTimedBanner(
+          `Necesitas ${totalCost.toLocaleString('es-ES')} oro para completar el Set Aegis Vanguardia.`,
+        );
+        return;
+      }
+
+      for (const offer of toBuy) {
+        const fresh = cloneShopItemInstance(offer.item);
+        const prevInSlot = nextGear[fresh.slot];
         if (prevInSlot) {
           nextInventory = [prevInSlot, ...nextInventory];
         }
-        nextGear[offer.item.slot] = existing;
-      } else {
-        totalCost += offer.price;
-        toBuy.push(offer);
+        nextGear[fresh.slot] = fresh;
       }
-    }
 
-    if (gold < totalCost) {
-      showTimedBanner(
-        `Necesitas ${totalCost.toLocaleString('es-ES')} oro para completar el Set Aegis Vanguardia.`,
-      );
-      return;
-    }
-
-    for (const offer of toBuy) {
-      const fresh = createFuturisticItemInstance(offer.item);
-      const prevInSlot = nextGear[fresh.slot];
-      if (prevInSlot) {
-        nextInventory = [prevInSlot, ...nextInventory];
+      if (totalCost > 0) {
+        setGold((prev) => Math.max(0, prev - totalCost));
       }
-      nextGear[fresh.slot] = fresh;
-    }
-
-    if (totalCost > 0) {
-      setGold((prev) => Math.max(0, prev - totalCost));
-    }
-    setEquippedGear(nextGear);
-    setInventory(nextInventory);
-    setIsTechVendorOpen(false);
-    gameAudio.playEquip(true);
-    showTimedBanner('¡Set Completo Aegis Vanguardia equipado!');
+      setEquippedGear(nextGear);
+      setInventory(nextInventory);
+      setIsTechVendorOpen(false);
+      gameAudio.playEquip(true);
+      showTimedBanner('¡Set Completo Aegis Vanguardia equipado!');
+    });
   }, [characterClass, equippedGear, gold, inventory, showTimedBanner]);
 
   const handleBuyClassShopItem = useCallback(
@@ -1449,7 +1641,7 @@ export default function App() {
         return;
       }
       setGold((prev) => Math.max(0, prev - offer.price));
-      const purchased = createPurchasedItemInstance(offer.item);
+      const purchased = cloneShopItemInstance(offer.item);
       const blockReason = getEquipBlockReason(purchased, characterClass, subclass);
 
       if (equipImmediately && !blockReason) {
@@ -2128,9 +2320,156 @@ export default function App() {
     setCameraZoom((prev) => (prev === 'medium' ? 'close' : prev === 'close' ? 'far' : 'medium'));
   }, []);
 
+  const handleOpenSecretAltar = useCallback(() => {
+    setIsSecretPortalModalOpen(true);
+  }, []);
+
+  const handleSecretPortalUnlocked = useCallback(() => {
+    setSecretPortalUnlocked(true);
+    setIsSecretPortalModalOpen(false);
+    gameAudio.playPortalWarp();
+    showTimedBanner('¡Sello validado! Apareció el Portal del Santuario Secreto. Crúzalo para entrar.');
+  }, [showTimedBanner]);
+
+  const handleSecretPortalInteract = useCallback(() => {
+    gameAudio.playPortalWarp();
+    setActiveVaultNpc(null);
+    if (currentZoneRef.current === 'secret_vault') {
+      setCurrentZone('cemetery');
+      showTimedBanner('Regresaste al Cementerio del Alba.');
+    } else {
+      setCurrentZone('secret_vault');
+      showTimedBanner('¡Bienvenido al Santuario Secreto de Pruebas! Prueba armas y equipo con los NPCs.');
+    }
+  }, [showTimedBanner]);
+
+  const handleVaultNpcTap = useCallback((npcId: SecretVaultNpcId) => {
+    setActiveVaultNpc(npcId);
+  }, []);
+
+  const handleSwitchTestClass = useCallback(
+    (classId: PlayableClassId, subclassId: SubclassId | null) => {
+      setCharacterClass(classId);
+      setSubclass(subclassId);
+      setCompletedClasses((prev) => (prev.includes(classId) ? prev : [...prev, classId]));
+      gameAudio.playEquip(true);
+      const subName = subclassId ? ` · ${SUBCLASS_TRIALS[subclassId].displayName}` : '';
+      showTimedBanner(`Clase de prueba activa: ${getClassDisplayName(classId)}${subName}.`);
+    },
+    [showTimedBanner],
+  );
+
+  const handleClaimVaultItem = useCallback(
+    (templateItem: GameItem, equipImmediately: boolean) => {
+      const cloned: GameItem = {
+        ...templateItem,
+        id:
+          templateItem.id === GOLD_TRIMMED_SKULL_HOOD.id || templateItem.itemType === 'skill_book'
+            ? templateItem.id
+            : `${templateItem.id}_vault_${Date.now().toString(36).slice(-4)}`,
+        stats: { ...templateItem.stats },
+        allowedSlots: templateItem.allowedSlots ? [...templateItem.allowedSlots] : undefined,
+        effects: templateItem.effects ? [...templateItem.effects] : undefined,
+        socketedGems: templateItem.socketedGems
+          ? templateItem.socketedGems.map((g) => ({ ...g }))
+          : undefined,
+      };
+
+      if (cloned.itemType === 'skill_book' && cloned.teachesSkillId) {
+        if (equipImmediately) {
+          const skill = getSkillById(cloned.teachesSkillId);
+          if (skill) {
+            setLearnedSkillIds((prev) => (prev.includes(skill.id) ? prev : [...prev, skill.id]));
+            gameAudio.playQuestComplete();
+            showTimedBanner(`¡Habilidad aprendida: ${skill.name}!`);
+            return;
+          }
+        }
+        setInventory((prev) => [cloned, ...prev]);
+        showTimedBanner(`${cloned.name} guardado en la Mochila.`);
+        return;
+      }
+
+      if (equipImmediately) {
+        const reqClass = getEffectiveRequiredClass(cloned);
+        let activeClassForCheck = characterClass;
+        if (reqClass !== 'sin_clase' && characterClass !== reqClass) {
+          activeClassForCheck = reqClass;
+          setCharacterClass(reqClass);
+          setSubclass(null);
+          setCompletedClasses((prev) => (prev.includes(reqClass) ? prev : [...prev, reqClass]));
+        }
+        const blockReason = getEquipBlockReason(cloned, activeClassForCheck, subclass);
+        if (blockReason && activeClassForCheck === 'sin_clase') {
+          setInventory((prev) => [cloned, ...prev]);
+          showTimedBanner(`${cloned.name} guardado en Mochila (${blockReason}).`);
+          return;
+        }
+        setEquippedGear((prev) => {
+          const next: EquippedGear = { ...prev };
+          const returnedToBag: GameItem[] = [];
+          const isWeaponSlot = cloned.slot === 'arma1' || cloned.slot === 'arma2';
+          let resolvedSlot: EquipmentSlot = cloned.slot;
+          let clearOtherWeaponHand = false;
+          if (isWeaponSlot) {
+            const res = resolveWeaponEquipSlot(cloned, prev, activeClassForCheck, subclass);
+            resolvedSlot = res.targetSlot;
+            clearOtherWeaponHand = res.clearOtherHand;
+          }
+          const cur = prev[resolvedSlot];
+          if (cur && cur.id !== cloned.id) returnedToBag.push(cur);
+          if (resolvedSlot === 'arma1' || resolvedSlot === 'arma2') {
+            const otherSlot: EquipmentSlot = resolvedSlot === 'arma1' ? 'arma2' : 'arma1';
+            const otherItem = prev[otherSlot];
+            const isTwoHand = (st?: string) => st === 'archer_bow' || st === 'gunner_rifle';
+            if (otherItem && (clearOtherWeaponHand || isTwoHand(cloned.visualStyle) || isTwoHand(otherItem.visualStyle))) {
+              returnedToBag.push(otherItem);
+              next[otherSlot] = null;
+            }
+          }
+          next[resolvedSlot] = cloned;
+          if (returnedToBag.length > 0) {
+            setInventory((inv) => [...returnedToBag, ...inv.filter((i) => i.id !== cloned.id)]);
+          }
+          return next;
+        });
+        gameAudio.playEquip(true);
+        showTimedBanner(`¡${cloned.name} equipado para pruebas!`);
+      } else {
+        setInventory((prev) => [cloned, ...prev]);
+        gameAudio.playEquip(false);
+        showTimedBanner(`${cloned.name} añadido a tu Mochila.`);
+      }
+    },
+    [characterClass, showTimedBanner, subclass],
+  );
+
+  const handleShieldBlocked = useCallback(
+    (blockedAmount: number, remainingDamage: number, attackerName: string) => {
+      if (remainingDamage <= 0) {
+        showTimedBanner(
+          `🛡️ ¡Bloqueo total! Tu escudo absorbió ${blockedAmount} de daño de ${attackerName} (DEF ${totalStats.def}).`,
+        );
+      } else {
+        showTimedBanner(
+          `🛡️ Escudo bloqueó ${blockedAmount} de daño de ${attackerName} · Daño restante: ${remainingDamage}.`,
+        );
+      }
+    },
+    [showTimedBanner, totalStats.def],
+  );
+
   const hasHaloPortrait = hasWingEffect(equippedGear.alas, 'aureola');
   const hasLightBlueEyesPortrait = hasWingEffect(equippedGear.alas, 'ojos_celestes');
-  const hasEquippedWeapon = Boolean(equippedGear.arma1 || equippedGear.arma2);
+  const hasShieldEquipped =
+    isShieldVisual(equippedGear.arma1?.visualStyle) ||
+    isShieldVisual(equippedGear.arma2?.visualStyle);
+  const hasAttackWeapon = Boolean(
+    (equippedGear.arma1 && !isShieldVisual(equippedGear.arma1.visualStyle)) ||
+      (equippedGear.arma2 && !isShieldVisual(equippedGear.arma2.visualStyle)),
+  );
+  const hasEquippedWeapon = hasAttackWeapon;
+  const isColorblindActive = colorblindMode !== 'off';
   const npc = hud.targetNpc;
   const npcHpPercent = Math.max(0, Math.min(100, (npc.hp / Math.max(1, npc.maxHp)) * 100));
   const showTargetHud =
@@ -2198,6 +2537,9 @@ export default function App() {
 
   // Compact 1-line demo objective guide
   const demoObjectiveText = useMemo(() => {
+    if (currentZone === 'secret_vault') {
+      return 'Santuario Secreto · Habla con los NPCs para probar ítems o golpea al Muñeco central';
+    }
     if (currentZone === 'reincarnation_arena' && hud.reincarnation) {
       return hud.reincarnation.completed
         ? '¡Prueba superada! Cruza el portal sur para volver al Cementerio'
@@ -2240,6 +2582,36 @@ export default function App() {
     icon: 'portal' | 'boss' | 'crown' | 'wings' | 'store' | 'shield' | 'compass';
     onClick: () => void;
   } | null>(() => {
+    if (currentZone === 'secret_vault') {
+      if (hud.nearSecretPortal) {
+        return {
+          label: 'Volver al Cementerio',
+          toneClass: 'bg-emerald-400 hover:bg-emerald-300 text-slate-950 border-emerald-100',
+          icon: 'portal',
+          onClick: handleSecretPortalInteract,
+        };
+      }
+      if (hud.nearVaultNpc) {
+        const npcId = hud.nearVaultNpc;
+        const labelMap: Record<SecretVaultNpcId, string> = {
+          alas: 'Guardiana de Alas',
+          armas: 'Maestro de Armas',
+          universal: 'Custodio Universal',
+          caballero: 'Archivo · Caballero',
+          tanque: 'Archivo · Tanque',
+          mago: 'Archivo · Mago',
+          arquero: 'Archivo · Arquero',
+          armero: 'Archivo · Armero',
+        };
+        return {
+          label: labelMap[npcId],
+          toneClass: 'bg-amber-400 hover:bg-amber-300 text-slate-950 border-amber-100',
+          icon: npcId === 'alas' ? 'wings' : npcId === 'universal' ? 'crown' : 'store',
+          onClick: () => handleVaultNpcTap(npcId),
+        };
+      }
+      return null;
+    }
     if (currentZone === 'reincarnation_arena') {
       if (hud.nearPortal) {
         return {
@@ -2302,6 +2674,22 @@ export default function App() {
     }
 
     // Cemetery priority list (shows ONLY 1 clean contextual button!)
+    if (hud.nearSecretPortal) {
+      return {
+        label: 'Portal · Santuario Secreto',
+        toneClass: 'bg-gradient-to-r from-amber-400 to-yellow-300 text-slate-950 border-amber-100',
+        icon: 'portal',
+        onClick: handleSecretPortalInteract,
+      };
+    }
+    if (hud.nearSecretAltar) {
+      return {
+        label: 'Altar Secreto (Código)',
+        toneClass: 'bg-amber-500 hover:bg-amber-400 text-slate-950 border-amber-200',
+        icon: 'crown',
+        onClick: handleOpenSecretAltar,
+      };
+    }
     if (hud.nearReincarnationNpc) {
       const tier = hud.nearReincarnationNpc;
       const trial = REINCARNATION_TRIALS[tier];
@@ -2371,7 +2759,7 @@ export default function App() {
       };
     }
     if (hud.nearClassVendor) {
-      const vc = CLASS_VENDOR_CATALOGS[hud.nearClassVendor];
+      const vc = CLASS_VENDOR_BUTTON_META[hud.nearClassVendor];
       const vendorId = hud.nearClassVendor;
       return {
         label: `Tienda ${vc.className}`,
@@ -2390,9 +2778,12 @@ export default function App() {
     handleOpenMerchant,
     handleOpenMissionBoard,
     handleOpenReincarnationNpc,
+    handleOpenSecretAltar,
     handleOpenTechVendor,
     handlePortalInteract,
     handleRespawnBoss,
+    handleSecretPortalInteract,
+    handleVaultNpcTap,
     hud.bossDefeated,
     hud.nearBossPortal,
     hud.nearClassMaster,
@@ -2401,7 +2792,10 @@ export default function App() {
     hud.nearMissionGiver,
     hud.nearPortal,
     hud.nearReincarnationNpc,
+    hud.nearSecretAltar,
+    hud.nearSecretPortal,
     hud.nearTechVendor,
+    hud.nearVaultNpc,
     hud.rescue?.canTalkToAlly,
     isQuestReadyToTurnIn,
     rescueMissionStatus,
@@ -2410,61 +2804,98 @@ export default function App() {
   return (
     <main
       onPointerDown={() => gameAudio.unlock()}
-      className="relative w-full h-[100dvh] overflow-hidden bg-[#0e121c] select-none"
+      className={`relative w-full h-[100dvh] overflow-hidden bg-[#0e121c] select-none ${
+        isColorblindActive ? `cb-filter-${colorblindMode}` : ''
+      }`}
     >
-      {/* Full-Viewport 3D World */}
-      <GameCanvas
-        equippedGear={equippedGear}
-        activeQuest={activeQuest}
-        rescueMissionStatus={rescueMissionStatus}
-        hasCompletedClassQuest={hasCompletedClassQuest}
-        alreadyOwnsClassWeapon={alreadyOwnsClassWeapon}
-        currentZone={currentZone}
-        activeReincarnationTier={activeReincarnationTier}
-        completedReincarnations={completedReincarnations}
-        critBuffActive={critBuffRemainingSec > 0}
-        demoTitleActive={!demoStarted}
-        initialPosition={initial.lastPosition ?? null}
-        joystickRef={joystickRef}
-        jumpTriggerRef={jumpTriggerRef}
-        attackTriggerRef={attackTriggerRef}
-        skillTriggerRef={skillTriggerRef}
-        cameraZoomMode={cameraZoom}
-        onHudUpdate={setHud}
-        onMerchantTap={handleOpenMerchant}
-        onClassMasterTap={handleOpenClassMaster}
-        onMissionGiverTap={handleOpenMissionBoard}
-        onTechVendorTap={handleOpenTechVendor}
-        onReincarnationNpcTap={handleOpenReincarnationNpc}
-        onReincarnationCompleted={handleReincarnationCompleted}
-        onClassVendorTap={handleOpenClassVendor}
-        onPortalInteract={handlePortalInteract}
-        onBossPortalInteract={handleBossPortalInteract}
-        onQuestEnemyDefeated={handleQuestEnemyDefeated}
-        onEnemyRally={handleEnemyRally}
-        onRescueAllyProtected={handleRescueAllyProtected}
-        onRescueAllDefeated={handleRescueAllDefeated}
-        onRescueAllyTap={handleRescueAllyTap}
-        onBossPhase2={handleBossPhase2}
-        onBossDefeated={handleBossDefeated}
-        onPlayerDamaged={handlePlayerDamaged}
-        onWeaponLootDropped={handleWeaponLootDropped}
-        onWeaponLootCollected={handleWeaponLootCollected}
-        onGoldEarned={handleGoldEarned}
-        onExpEarned={handleExpEarned}
-        bossResetTrigger={bossResetTrigger}
-        playerLevel={level}
-        maxHp={totalStats.hp}
-        maxSp={totalStats.sp}
-        playerAtk={totalStats.atk}
-        moveSpeed={effectiveMoveSpeed}
-        critChance={critChancePercent / 100}
-      />
+      {/* Hidden SVG Daltonization Filters for Colorblind Accessibility */}
+      <svg className="sr-only" aria-hidden="true">
+        <defs>
+          <filter id="cb-deuteranopia">
+            <feColorMatrix
+              type="matrix"
+              values="1 0 0 0 0  0.494 0.506 0 0 0  0 0.7 0.3 0 0  0 0 0 1 0"
+            />
+          </filter>
+          <filter id="cb-protanopia">
+            <feColorMatrix
+              type="matrix"
+              values="0.567 0.433 0 0 0  0.558 0.442 0 0 0  0 0.242 0.758 0 0  0 0 0 1 0"
+            />
+          </filter>
+          <filter id="cb-tritanopia">
+            <feColorMatrix
+              type="matrix"
+              values="0.95 0.05 0 0 0  0 0.433 0.567 0 0  0 0.475 0.525 0 0  0 0 0 1 0"
+            />
+          </filter>
+        </defs>
+      </svg>
+
+      {/* Full-Viewport 3D World (lazy-loaded in background right after instant menu paint) */}
+      {mount3D && (
+        <Suspense fallback={null}>
+          <GameCanvas
+            equippedGear={equippedGear}
+            activeQuest={activeQuest}
+            rescueMissionStatus={rescueMissionStatus}
+            hasCompletedClassQuest={hasCompletedClassQuest}
+            alreadyOwnsClassWeapon={alreadyOwnsClassWeapon}
+            currentZone={currentZone}
+            secretPortalUnlocked={secretPortalUnlocked}
+            activeReincarnationTier={activeReincarnationTier}
+            completedReincarnations={completedReincarnations}
+            critBuffActive={critBuffRemainingSec > 0}
+            demoTitleActive={!demoStarted}
+            initialPosition={initial.lastPosition ?? null}
+            joystickRef={joystickRef}
+            jumpTriggerRef={jumpTriggerRef}
+            attackTriggerRef={attackTriggerRef}
+            shieldGuardTriggerRef={shieldGuardTriggerRef}
+            skillTriggerRef={skillTriggerRef}
+            cameraZoomMode={cameraZoom}
+            onHudUpdate={setHud}
+            onMerchantTap={handleOpenMerchant}
+            onClassMasterTap={handleOpenClassMaster}
+            onMissionGiverTap={handleOpenMissionBoard}
+            onTechVendorTap={handleOpenTechVendor}
+            onReincarnationNpcTap={handleOpenReincarnationNpc}
+            onReincarnationCompleted={handleReincarnationCompleted}
+            onClassVendorTap={handleOpenClassVendor}
+            onPortalInteract={handlePortalInteract}
+            onBossPortalInteract={handleBossPortalInteract}
+            onSecretAltarInteract={handleOpenSecretAltar}
+            onSecretPortalInteract={handleSecretPortalInteract}
+            onVaultNpcTap={handleVaultNpcTap}
+            onQuestEnemyDefeated={handleQuestEnemyDefeated}
+            onEnemyRally={handleEnemyRally}
+            onRescueAllyProtected={handleRescueAllyProtected}
+            onRescueAllDefeated={handleRescueAllDefeated}
+            onRescueAllyTap={handleRescueAllyTap}
+            onBossPhase2={handleBossPhase2}
+            onBossDefeated={handleBossDefeated}
+            onPlayerDamaged={handlePlayerDamaged}
+            onShieldBlocked={handleShieldBlocked}
+            onWeaponLootDropped={handleWeaponLootDropped}
+            onWeaponLootCollected={handleWeaponLootCollected}
+            onGoldEarned={handleGoldEarned}
+            onExpEarned={handleExpEarned}
+            bossResetTrigger={bossResetTrigger}
+            playerLevel={level}
+            maxHp={totalStats.hp}
+            maxSp={totalStats.sp}
+            playerAtk={totalStats.atk}
+            playerDef={totalStats.def}
+            moveSpeed={effectiveMoveSpeed}
+            critChance={critChancePercent / 100}
+          />
+        </Suspense>
+      )}
 
       {/* CINEMATIC DEMO TITLE OVERLAY */}
       {!demoStarted && (
-        <div className="fixed inset-0 z-40 flex flex-col items-center justify-end pb-10 sm:pb-14 px-4 bg-gradient-to-t from-[#090d16]/90 via-[#090d16]/35 to-transparent">
-          <div className="w-full max-w-md rounded-2xl bg-[#0d1322]/92 border border-amber-400/45 p-5 sm:p-6 text-center shadow-[0_24px_60px_rgba(0,0,0,0.8)] backdrop-blur-sm space-y-3.5">
+        <div className="fixed inset-0 z-40 flex flex-col items-center justify-end pb-10 sm:pb-14 px-4 bg-gradient-to-t from-[#090d16]/95 via-[#090d16]/45 to-transparent">
+          <div className="w-full max-w-md rounded-2xl bg-[#0d1322]/96 border border-amber-400/45 p-5 sm:p-6 text-center shadow-[0_24px_60px_rgba(0,0,0,0.8)] space-y-3.5">
             <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-400/15 border border-amber-300/40 text-[10px] font-bold tracking-wider uppercase text-amber-200">
               <Sparkles className="w-3 h-3 text-amber-300" />
               <span>Demo Jugable 3D · RPG de Acción</span>
@@ -2480,8 +2911,10 @@ export default function App() {
             <button
               type="button"
               onClick={() => {
+                window.__logBootEvent?.('06_demo_started');
                 gameAudio.unlock();
                 gameAudio.playPortalWarp();
+                setMount3D(true);
                 setDemoStarted(true);
               }}
               className="w-full min-h-[48px] rounded-xl bg-gradient-to-r from-amber-400 via-amber-300 to-yellow-300 hover:brightness-105 active:scale-[0.985] text-slate-950 font-extrabold text-sm flex items-center justify-center gap-2 shadow-[0_0_28px_rgba(251,191,36,0.45)] transition-all"
@@ -2544,12 +2977,19 @@ export default function App() {
               ) : (
                 <>
                   {/* Flowing straight back hair or black hood silhouette */}
-                  {equippedGear.casco?.visualStyle === 'black_skull_hood' ? (
+                  {equippedGear.casco?.visualStyle === 'black_skull_hood' ||
+                  equippedGear.casco?.visualStyle === 'gold_trimmed_skull_hood' ? (
                     <path
                       d="M24 3C16 7.5 10 14 9 24L4 46H44L39 24C38 14 32 7.5 24 3Z"
                       fill="#14161F"
-                      stroke="#475569"
-                      strokeWidth="1.2"
+                      stroke={
+                        equippedGear.casco?.visualStyle === 'gold_trimmed_skull_hood'
+                          ? '#FACC15'
+                          : '#475569'
+                      }
+                      strokeWidth={
+                        equippedGear.casco?.visualStyle === 'gold_trimmed_skull_hood' ? '1.8' : '1.2'
+                      }
                     />
                   ) : (
                     <path
@@ -2569,13 +3009,30 @@ export default function App() {
                   <ellipse cx="16.5" cy="30.2" rx="2.4" ry="1.3" fill="#F472B6" opacity="0.4" />
                   <ellipse cx="31.5" cy="30.2" rx="2.4" ry="1.3" fill="#F472B6" opacity="0.4" />
                   {/* Headgear / Sleek Straight Curtain Bangs */}
-                  {equippedGear.casco?.visualStyle === 'black_skull_hood' ? (
+                  {equippedGear.casco?.visualStyle === 'black_skull_hood' ||
+                  equippedGear.casco?.visualStyle === 'gold_trimmed_skull_hood' ? (
                     <>
                       {/* Hood brow shadow overhang */}
                       <path
                         d="M11 23C12 13.5 17.5 9.5 24 9.5C30.5 9.5 36 13.5 37 23C33 17.5 29 15.5 24 15.5C19 15.5 15 17.5 11 23Z"
                         fill="#0A0B10"
                       />
+                      {equippedGear.casco?.visualStyle === 'gold_trimmed_skull_hood' && (
+                        <>
+                          <path
+                            d="M12 23C13 14.5 18 11 24 11C30 11 35 14.5 36 23"
+                            fill="none"
+                            stroke="#FACC15"
+                            strokeWidth="1.6"
+                          />
+                          <path
+                            d="M7 42H16M32 42H41"
+                            stroke="#FACC15"
+                            strokeWidth="2.1"
+                            strokeLinecap="round"
+                          />
+                        </>
+                      )}
                       {/* Small ivory skull on right shoulder */}
                       <circle cx="38.5" cy="40.5" r="3.6" fill="#EBE3D2" stroke="#1E293B" strokeWidth="0.9" />
                       <circle cx="37.2" cy="40.3" r="0.85" fill="#0F172A" />
@@ -2695,11 +3152,17 @@ export default function App() {
             <div className="w-full h-2 sm:h-2.5 bg-slate-900 rounded-full overflow-hidden border border-slate-700/80">
               <div
                 className={`h-full transition-[width] duration-150 ${
-                  playerHpPercent <= 28
-                    ? 'bg-rose-500'
-                    : playerHpPercent <= 55
-                      ? 'bg-amber-400'
-                      : 'bg-emerald-500'
+                  isColorblindActive
+                    ? playerHpPercent <= 28
+                      ? 'bg-[#D55E00]'
+                      : playerHpPercent <= 55
+                        ? 'bg-[#E69F00]'
+                        : 'bg-[#0072B2]'
+                    : playerHpPercent <= 28
+                      ? 'bg-rose-500'
+                      : playerHpPercent <= 55
+                        ? 'bg-amber-400'
+                        : 'bg-emerald-500'
                 }`}
                 style={{ width: `${playerHpPercent}%` }}
               />
@@ -2759,6 +3222,11 @@ export default function App() {
             <div className="px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-lg bg-violet-950/92 border border-violet-400/55 text-[10px] sm:text-[11px] font-bold text-violet-200 flex items-center gap-1">
               <Sparkles className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-amber-300 shrink-0" />
               <span>Reencarnación {activeReincarnationTier ?? ''}</span>
+            </div>
+          ) : currentZone === 'secret_vault' ? (
+            <div className="px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-lg bg-amber-950/92 border border-amber-400/65 text-[10px] sm:text-[11px] font-bold text-amber-200 flex items-center gap-1">
+              <Crown className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-amber-300 shrink-0" />
+              <span>Santuario Secreto</span>
             </div>
           ) : (
             <div className="px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-lg bg-fuchsia-950/90 border border-fuchsia-400/50 text-[10px] sm:text-[11px] font-bold text-fuchsia-200">
@@ -2845,6 +3313,23 @@ export default function App() {
         <div className="pointer-events-auto flex items-center gap-1.5 sm:gap-2 shrink-0">
           <button
             type="button"
+            onClick={() => setIsColorblindModalOpen(true)}
+            title="Modo Daltónico y accesibilidad visual"
+            aria-label="Abrir configuración de Modo Daltónico"
+            className={`w-9 h-9 sm:w-auto sm:h-10 sm:px-2.5 rounded-xl border flex items-center justify-center gap-1.5 text-xs font-semibold shadow-lg transition-colors ${
+              isColorblindActive
+                ? 'bg-sky-400 text-slate-950 border-sky-200'
+                : 'bg-[#0e131f]/90 hover:bg-[#172033] border-slate-700/80 text-slate-200'
+            }`}
+          >
+            <Palette
+              className={`w-4 h-4 shrink-0 ${isColorblindActive ? 'text-slate-950' : 'text-sky-300'}`}
+            />
+            <span className="hidden md:inline whitespace-nowrap">Daltónico</span>
+          </button>
+
+          <button
+            type="button"
             onClick={cycleCameraZoom}
             title={`Vista de cámara: ${cameraZoom === 'close' ? 'Rostro' : cameraZoom === 'far' ? 'Lejos' : 'Media'}`}
             aria-label="Cambiar vista de cámara"
@@ -2920,6 +3405,7 @@ export default function App() {
                 ) : (
                   <ShieldAlert className="w-3.5 h-3.5 text-rose-400 shrink-0" />
                 )}
+                {isColorblindActive && <span className="font-mono-num text-amber-200">[▲]</span>}
                 {npc.isRespawning ? 'Regenerando...' : npc.name}
               </span>
               <span className="font-mono-num text-rose-200 shrink-0 tabular-nums">
@@ -2929,13 +3415,15 @@ export default function App() {
             <div className="h-2 sm:h-2.5 bg-slate-950 rounded-sm overflow-hidden border border-slate-700/80">
               <div
                 className={`h-full transition-[width] duration-150 ${
-                  currentZone === 'boss_arena'
-                    ? hud.bossPhase === 2
-                      ? 'bg-gradient-to-r from-red-600 via-orange-500 to-yellow-300'
-                      : 'bg-gradient-to-r from-red-700 via-rose-500 to-amber-400'
-                    : currentZone === 'reincarnation_arena'
-                      ? 'bg-gradient-to-r from-violet-600 via-fuchsia-500 to-amber-300'
-                      : 'bg-gradient-to-r from-rose-600 to-amber-400'
+                  isColorblindActive
+                    ? 'bg-[#E69F00] cb-enemy-bar-pattern'
+                    : currentZone === 'boss_arena'
+                      ? hud.bossPhase === 2
+                        ? 'bg-gradient-to-r from-red-600 via-orange-500 to-yellow-300'
+                        : 'bg-gradient-to-r from-red-700 via-rose-500 to-amber-400'
+                      : currentZone === 'reincarnation_arena'
+                        ? 'bg-gradient-to-r from-violet-600 via-fuchsia-500 to-amber-300'
+                        : 'bg-gradient-to-r from-rose-600 to-amber-400'
                 }`}
                 style={{ width: `${npcHpPercent}%` }}
               />
@@ -3001,15 +3489,25 @@ export default function App() {
         </div>
       )}
 
-      {/* Subtle Guidance / Combat Alert Toast */}
+      {/* Non-Overlapping Lower-Center Notification Dock (Never collides with enemy names or HP bars!) */}
       {demoStarted && bannerMessage && (
         <div
-          className={`pointer-events-none fixed left-1/2 -translate-x-1/2 z-20 px-3 w-full max-w-md flex justify-center transition-[top] duration-150 ${
-            showTargetHud ? 'top-[164px] sm:top-24' : 'top-[116px] sm:top-14'
+          className={`pointer-events-none fixed left-1/2 -translate-x-1/2 z-25 px-3 w-full max-w-md flex justify-center transition-[bottom] duration-150 ${
+            contextualAction
+              ? 'bottom-[218px] sm:bottom-[198px]'
+              : 'bottom-[152px] sm:bottom-[104px]'
           }`}
         >
-          <div className="px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl bg-[#0e131f]/92 border border-amber-400/45 text-[11px] sm:text-xs text-amber-100 text-center shadow-lg">
-            {bannerMessage}
+          <div className="pointer-events-auto flex items-center gap-2 px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl bg-[#0b101c]/94 border border-amber-400/50 text-[11px] sm:text-xs text-amber-100 shadow-[0_8px_28px_rgba(0,0,0,0.75)] backdrop-blur-sm">
+            <span className="leading-snug text-center">{bannerMessage}</span>
+            <button
+              type="button"
+              onClick={() => setBannerMessage(null)}
+              aria-label="Cerrar aviso"
+              className="shrink-0 rounded-md p-0.5 text-amber-300/80 hover:bg-amber-400/20 hover:text-amber-100"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
           </div>
         </div>
       )}
@@ -3040,7 +3538,7 @@ export default function App() {
           <div className="pointer-events-auto flex flex-col items-start gap-1.5">
             <VirtualJoystick joystickRef={joystickRef} />
             <span className="hidden md:block text-[11px] text-slate-200/85 bg-[#0e131f]/80 px-2 py-0.5 rounded">
-              WASD mover · J Arma · K Patada · 1-4 Habilidades · Espacio Saltar
+              WASD mover · J Arma · K Patada · Q/Shift Escudo · 1-4 Habilidades · Espacio Saltar
             </span>
           </div>
 
@@ -3144,24 +3642,45 @@ export default function App() {
                 <span className="text-[8px] font-bold leading-none mt-0.5">Saltar</span>
               </button>
 
-              <button
-                type="button"
-                onPointerDown={(e) => {
-                  e.stopPropagation();
-                  attackTriggerRef.current = 'weapon';
-                }}
-                aria-label="Atacar con armas de mano"
-                className={`w-15 h-15 sm:w-16 sm:h-16 rounded-full active:scale-95 border-2 flex flex-col items-center justify-center shadow-[0_0_24px_rgba(34,211,238,0.35)] transition-transform ${
-                  hasEquippedWeapon
-                    ? 'bg-[#102438]/95 hover:bg-[#173652] border-cyan-300/85 text-cyan-100'
-                    : 'bg-[#182032]/95 hover:bg-[#222d44] border-slate-400/70 text-slate-200'
-                }`}
-              >
-                <Swords className={`w-5 h-5 sm:w-6 sm:h-6 ${hasEquippedWeapon ? 'text-cyan-300' : 'text-amber-300'}`} />
-                <span className="text-[9px] sm:text-[10px] font-extrabold leading-tight mt-0.5">
-                  {hasEquippedWeapon ? 'Arma' : 'Golpe'}
-                </span>
-              </button>
+              {hasShieldEquipped && (
+                <button
+                  type="button"
+                  onPointerDown={(e) => {
+                    e.stopPropagation();
+                    shieldGuardTriggerRef.current = true;
+                  }}
+                  aria-label="Bloquear con escudo según tu defensa"
+                  className={`${
+                    !hasAttackWeapon ? 'w-15 h-15 sm:w-16 sm:h-16' : 'w-12 h-12 sm:w-13 sm:h-13'
+                  } rounded-full bg-[#0e263b]/95 hover:bg-[#143754] active:scale-95 border-2 border-sky-300/85 text-sky-100 flex flex-col items-center justify-center shadow-[0_0_20px_rgba(56,189,248,0.38)] transition-transform`}
+                >
+                  <Shield className={`${!hasAttackWeapon ? 'w-5 h-5 sm:w-6 sm:h-6' : 'w-4 h-4'} text-sky-300`} />
+                  <span className="text-[8px] sm:text-[9px] font-extrabold leading-tight mt-0.5">
+                    Escudo
+                  </span>
+                </button>
+              )}
+
+              {(!hasShieldEquipped || hasAttackWeapon) && (
+                <button
+                  type="button"
+                  onPointerDown={(e) => {
+                    e.stopPropagation();
+                    attackTriggerRef.current = 'weapon';
+                  }}
+                  aria-label="Atacar con armas de mano"
+                  className={`w-15 h-15 sm:w-16 sm:h-16 rounded-full active:scale-95 border-2 flex flex-col items-center justify-center shadow-[0_0_24px_rgba(34,211,238,0.35)] transition-transform ${
+                    hasEquippedWeapon
+                      ? 'bg-[#102438]/95 hover:bg-[#173652] border-cyan-300/85 text-cyan-100'
+                      : 'bg-[#182032]/95 hover:bg-[#222d44] border-slate-400/70 text-slate-200'
+                  }`}
+                >
+                  <Swords className={`w-5 h-5 sm:w-6 sm:h-6 ${hasEquippedWeapon ? 'text-cyan-300' : 'text-amber-300'}`} />
+                  <span className="text-[9px] sm:text-[10px] font-extrabold leading-tight mt-0.5">
+                    {hasEquippedWeapon ? 'Arma' : 'Golpe'}
+                  </span>
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -3205,134 +3724,181 @@ export default function App() {
         </div>
       )}
 
-      {/* EQUIPMENT & INVENTORY MODAL */}
-      <EquipmentInventoryModal
-        isOpen={isInventoryOpen}
-        gold={gold}
-        level={level}
-        gemPouch={gemPouch}
-        equippedGear={equippedGear}
-        inventory={inventory}
-        characterClass={characterClass}
-        subclass={subclass}
-        completedClasses={completedClasses}
-        learnedSkillIds={learnedSkillIds}
-        permanentStats={permanentStats}
-        totalStats={totalStats}
-        onClose={() => setIsInventoryOpen(false)}
-        onEquipItem={handleEquipItem}
-        onLearnSkillBook={handleLearnSkillBook}
-        onUnequipSlot={handleUnequipSlot}
-        onUnequipAll={handleUnequipAll}
-        onOpenMerchantForge={() => {
-          setIsInventoryOpen(false);
-          setIsMerchantOpen(true);
-        }}
-      />
+      {/* LAZY-LOADED MODALS (Loaded on demand so startup stays fast & light on mobile) */}
+      <Suspense fallback={null}>
+        {isInventoryOpen && (
+          <EquipmentInventoryModal
+            isOpen={isInventoryOpen}
+            gold={gold}
+            level={level}
+            gemPouch={gemPouch}
+            equippedGear={equippedGear}
+            inventory={inventory}
+            characterClass={characterClass}
+            subclass={subclass}
+            completedClasses={completedClasses}
+            learnedSkillIds={learnedSkillIds}
+            permanentStats={permanentStats}
+            totalStats={totalStats}
+            onClose={() => setIsInventoryOpen(false)}
+            onEquipItem={handleEquipItem}
+            onLearnSkillBook={handleLearnSkillBook}
+            onUnequipSlot={handleUnequipSlot}
+            onUnequipAll={handleUnequipAll}
+            onOpenMerchantForge={() => {
+              setIsInventoryOpen(false);
+              setIsMerchantOpen(true);
+            }}
+          />
+        )}
 
-      {/* GEM MERCHANT MODAL (VENTAS + FORJA: COMBINAR & ENGARZAR) */}
-      <MerchantModal
-        isOpen={isMerchantOpen}
-        gold={gold}
-        gemPouch={gemPouch}
-        equippedGear={equippedGear}
-        inventory={inventory}
-        onClose={() => setIsMerchantOpen(false)}
-        onBuyGem={handleBuyGem}
-        onCombineGem={handleCombineGem}
-        onSocketGem={handleSocketGem}
-        onUnsocketGem={handleUnsocketGem}
-      />
+        {isMerchantOpen && (
+          <MerchantModal
+            isOpen={isMerchantOpen}
+            gold={gold}
+            gemPouch={gemPouch}
+            equippedGear={equippedGear}
+            inventory={inventory}
+            onClose={() => setIsMerchantOpen(false)}
+            onBuyGem={handleBuyGem}
+            onCombineGem={handleCombineGem}
+            onSocketGem={handleSocketGem}
+            onUnsocketGem={handleUnsocketGem}
+          />
+        )}
 
-      {/* CHARACTER DETAILED STATS MODAL */}
-      <CharacterStatsModal
-        isOpen={isStatsOpen}
-        gold={gold}
-        level={level}
-        exp={exp}
-        unspentStatPoints={unspentStatPoints}
-        allocatedStats={allocatedStats}
-        currentHp={currentHp}
-        characterClass={characterClass}
-        equippedGear={equippedGear}
-        statBreakdown={statBreakdown}
-        critChancePercent={critChancePercent}
-        bonusMoveSpeedPct={bonusMoveSpeedPct}
-        bonusCritPct={bonusCritPct}
-        hasRangedRuleException={hasRangedRuleException}
-        onClose={() => setIsStatsOpen(false)}
-        onOpenInventory={() => {
-          setIsStatsOpen(false);
-          setIsInventoryOpen(true);
-        }}
-        onAllocateStat={handleAllocateStat}
-        onResetAllocatedStats={handleResetAllocatedStats}
-        onExportSave={handleExportLocalSave}
-        onImportSave={handleImportLocalSave}
-      />
+        {isStatsOpen && (
+          <CharacterStatsModal
+            isOpen={isStatsOpen}
+            gold={gold}
+            level={level}
+            exp={exp}
+            unspentStatPoints={unspentStatPoints}
+            allocatedStats={allocatedStats}
+            currentHp={currentHp}
+            characterClass={characterClass}
+            equippedGear={equippedGear}
+            statBreakdown={statBreakdown}
+            critChancePercent={critChancePercent}
+            bonusMoveSpeedPct={bonusMoveSpeedPct}
+            bonusCritPct={bonusCritPct}
+            hasRangedRuleException={hasRangedRuleException}
+            onClose={() => setIsStatsOpen(false)}
+            onOpenInventory={() => {
+              setIsStatsOpen(false);
+              setIsInventoryOpen(true);
+            }}
+            onAllocateStat={handleAllocateStat}
+            onResetAllocatedStats={handleResetAllocatedStats}
+            onExportSave={handleExportLocalSave}
+            onImportSave={handleImportLocalSave}
+          />
+        )}
 
-      {/* CLASS MASTER NPC MODAL (CLASES, MISIONES, VERIFICACIÓN Y RECOMPENSAS) */}
-      <ClassMasterModal
-        isOpen={isClassMasterOpen}
-        gold={gold}
-        characterClass={characterClass}
-        subclass={subclass}
-        completedClasses={completedClasses}
-        permanentStats={permanentStats}
-        activeQuest={activeQuest}
-        onClose={() => setIsClassMasterOpen(false)}
-        onAcceptQuest={handleAcceptClassQuest}
-        onAcceptSubclassQuest={handleAcceptSubclassQuest}
-        onCompleteQuest={handleCompleteClassQuest}
-        onAbandonQuest={handleAbandonClassQuest}
-      />
+        {isClassMasterOpen && (
+          <ClassMasterModal
+            isOpen={isClassMasterOpen}
+            gold={gold}
+            characterClass={characterClass}
+            subclass={subclass}
+            completedClasses={completedClasses}
+            permanentStats={permanentStats}
+            activeQuest={activeQuest}
+            onClose={() => setIsClassMasterOpen(false)}
+            onAcceptQuest={handleAcceptClassQuest}
+            onAcceptSubclassQuest={handleAcceptSubclassQuest}
+            onCompleteQuest={handleCompleteClassQuest}
+            onAbandonQuest={handleAbandonClassQuest}
+          />
+        )}
 
-      {/* CLASS VENDOR SHOP MODAL (ARMADURAS/JOYAS + ARMAS POR CLASE) */}
-      <ClassVendorModal
-        classId={activeClassVendor}
-        characterClass={characterClass}
-        subclass={subclass}
-        gold={gold}
-        onClose={() => setActiveClassVendor(null)}
-        onBuyItem={handleBuyClassShopItem}
-      />
+        {activeClassVendor !== null && (
+          <ClassVendorModal
+            classId={activeClassVendor}
+            characterClass={characterClass}
+            subclass={subclass}
+            gold={gold}
+            onClose={() => setActiveClassVendor(null)}
+            onBuyItem={handleBuyClassShopItem}
+          />
+        )}
 
-      {/* MISSION GIVER NPC MODAL (COMANDANTE ROWAN) */}
-      <MissionBoardModal
-        isOpen={isMissionBoardOpen}
-        missionStatus={rescueMissionStatus}
-        onAcceptMission={handleAcceptRescueMission}
-        onClose={() => setIsMissionBoardOpen(false)}
-      />
+        {isMissionBoardOpen && (
+          <MissionBoardModal
+            isOpen={isMissionBoardOpen}
+            missionStatus={rescueMissionStatus}
+            onAcceptMission={handleAcceptRescueMission}
+            onClose={() => setIsMissionBoardOpen(false)}
+          />
+        )}
 
-      {/* FUTURISTIC ARMORY NPC MODAL (COMANDANTE NOVA · SET AEGIS VANGUARDIA) */}
-      <TechVendorModal
-        isOpen={isTechVendorOpen}
-        gold={gold}
-        equippedGear={equippedGear}
-        inventory={inventory}
-        onClose={() => setIsTechVendorOpen(false)}
-        onBuyOffer={handleBuyFuturisticOffer}
-        onBuyFullSet={handleBuyFullFuturisticSet}
-      />
+        {isTechVendorOpen && (
+          <TechVendorModal
+            isOpen={isTechVendorOpen}
+            gold={gold}
+            equippedGear={equippedGear}
+            inventory={inventory}
+            onClose={() => setIsTechVendorOpen(false)}
+            onBuyOffer={handleBuyFuturisticOffer}
+            onBuyFullSet={handleBuyFullFuturisticSet}
+          />
+        )}
 
-      {/* RESCUE MISSION GRATITUDE DIALOGUE & SURPRISE MYTHIC RELIC REWARD */}
-      <RescueDialogueModal
-        isOpen={isRescueDialogueOpen}
-        rewardAlreadyOwned={alreadyOwnsSentinelHeart}
-        onClaimAndEquip={() => handleClaimRescueReward(true)}
-        onClaimToBag={() => handleClaimRescueReward(false)}
-        onClose={handleCloseRescueDialogue}
-      />
+        {isRescueDialogueOpen && (
+          <RescueDialogueModal
+            isOpen={isRescueDialogueOpen}
+            rewardAlreadyOwned={alreadyOwnsSentinelHeart}
+            onClaimAndEquip={() => handleClaimRescueReward(true)}
+            onClaimToBag={() => handleClaimRescueReward(false)}
+            onClose={handleCloseRescueDialogue}
+          />
+        )}
 
-      {/* 3 WING-BEARER REINCARNATION NPCS MODAL */}
-      <ReincarnationModal
-        tier={selectedReincarnationNpc}
-        characterClass={characterClass}
-        completedReincarnations={completedReincarnations}
-        onClose={() => setSelectedReincarnationNpc(null)}
-        onStartTrial={handleStartReincarnationTrial}
-      />
+        {selectedReincarnationNpc !== null && (
+          <ReincarnationModal
+            tier={selectedReincarnationNpc}
+            characterClass={characterClass}
+            completedReincarnations={completedReincarnations}
+            onClose={() => setSelectedReincarnationNpc(null)}
+            onStartTrial={handleStartReincarnationTrial}
+          />
+        )}
+
+        {isSecretPortalModalOpen && (
+          <SecretPortalModal
+            isOpen={isSecretPortalModalOpen}
+            onClose={() => setIsSecretPortalModalOpen(false)}
+            onUnlocked={handleSecretPortalUnlocked}
+          />
+        )}
+
+        {activeVaultNpc !== null && (
+          <SecretVaultNpcModal
+            npcId={activeVaultNpc}
+            playerClass={characterClass}
+            playerSubclass={subclass}
+            onClose={() => setActiveVaultNpc(null)}
+            onClaimItem={handleClaimVaultItem}
+            onSwitchTestClass={handleSwitchTestClass}
+          />
+        )}
+
+        {isColorblindModalOpen && (
+          <ColorblindModeModal
+            isOpen={isColorblindModalOpen}
+            currentMode={colorblindMode}
+            onSelectMode={(mode) => {
+              setColorblindMode(mode);
+              showTimedBanner(
+                mode === 'off'
+                  ? 'Modo Daltónico desactivado (colores estándar).'
+                  : `Modo Daltónico activado: ${mode.replace('_', ' ')}.`,
+              );
+            }}
+            onClose={() => setIsColorblindModalOpen(false)}
+          />
+        )}
+      </Suspense>
     </main>
   );
 }

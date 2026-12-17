@@ -9,55 +9,6 @@ function createConfiguredCanvas(size: number): [HTMLCanvasElement, CanvasRenderi
   return [canvas, ctx];
 }
 
-export function createSandyTerrainTexture(maxAnisotropy: number): THREE.CanvasTexture {
-  const size = 512;
-  const [canvas, ctx] = createConfiguredCanvas(size);
-
-  // Warm ochre sand/earth base matching sunlit sanctuary aesthetic
-  ctx.fillStyle = '#c4a165';
-  ctx.fillRect(0, 0, size, size);
-
-  // Deterministic pseudo-random mottling for soil patches & pebbles
-  let seed = 4219;
-  const rand = () => {
-    seed = (seed * 16807) % 2147483647;
-    return (seed - 1) / 2147483646;
-  };
-
-  for (let i = 0; i < 420; i++) {
-    const x = rand() * size;
-    const y = rand() * size;
-    const r = 8 + rand() * 34;
-    const tone = rand();
-    ctx.fillStyle =
-      tone > 0.65
-        ? 'rgba(218, 186, 128, 0.22)'
-        : tone > 0.3
-          ? 'rgba(154, 120, 68, 0.20)'
-          : 'rgba(116, 89, 49, 0.16)';
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // Subtle pebbles and worn grass tufts
-  for (let i = 0; i < 900; i++) {
-    const x = rand() * size;
-    const y = rand() * size;
-    const w = 1.5 + rand() * 3.5;
-    ctx.fillStyle = rand() > 0.5 ? 'rgba(92, 70, 40, 0.35)' : 'rgba(236, 210, 158, 0.32)';
-    ctx.fillRect(x, y, w, w * 0.8);
-  }
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.wrapS = THREE.RepeatWrapping;
-  texture.wrapT = THREE.RepeatWrapping;
-  texture.repeat.set(14, 14);
-  texture.anisotropy = maxAnisotropy;
-  return texture;
-}
-
 export function createGraveyardGroundTexture(maxAnisotropy: number): THREE.CanvasTexture {
   const size = 512;
   const [canvas, ctx] = createConfiguredCanvas(size);

@@ -1,7 +1,8 @@
 const DB_NAME = 'elid_cronicas_local_db';
 const DB_VERSION = 1;
 const STORE_NAME = 'saves';
-const SAVE_RECORD_KEY = 'primary_save';
+const LEGACY_SAVE_RECORD_KEY = 'primary_save';
+const SAVE_RECORD_KEY = 'primary_save_v2';
 
 function openLocalDb(): Promise<IDBDatabase | null> {
   if (typeof window === 'undefined' || !('indexedDB' in window)) {
@@ -20,6 +21,29 @@ function openLocalDb(): Promise<IDBDatabase | null> {
       req.onerror = () => resolve(null);
     } catch {
       resolve(null);
+    }
+  });
+}
+
+/** Removes any legacy v1 IndexedDB save so obsolete character data cannot pollute clean v2 saves. */
+export async function clearLegacyIndexedDbSave(): Promise<void> {
+  const db = await openLocalDb();
+  if (!db) return;
+  await new Promise<void>((resolve) => {
+    try {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      tx.objectStore(STORE_NAME).delete(LEGACY_SAVE_RECORD_KEY);
+      tx.oncomplete = () => {
+        db.close();
+        resolve();
+      };
+      tx.onerror = () => {
+        db.close();
+        resolve();
+      };
+    } catch {
+      db.close();
+      resolve();
     }
   });
 }

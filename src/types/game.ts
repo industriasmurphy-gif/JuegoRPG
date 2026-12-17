@@ -28,7 +28,25 @@ export type WorldZone =
   | 'trial_arena'
   | 'boss_arena'
   | 'rescue_arena'
-  | 'reincarnation_arena';
+  | 'reincarnation_arena'
+  | 'secret_vault';
+
+export type SecretVaultNpcId =
+  | 'alas'
+  | 'armas'
+  | 'universal'
+  | 'caballero'
+  | 'tanque'
+  | 'mago'
+  | 'arquero'
+  | 'armero';
+
+export type ColorblindMode =
+  | 'off'
+  | 'deuteranopia'
+  | 'protanopia'
+  | 'tritanopia'
+  | 'high_contrast';
 
 export type ReincarnationTier = 1 | 2 | 3;
 
@@ -212,6 +230,9 @@ export interface PlayerHudSnapshot {
   nearClassVendor: PlayableClassId | null;
   nearPortal: boolean;
   nearBossPortal: boolean;
+  nearSecretAltar?: boolean;
+  nearSecretPortal?: boolean;
+  nearVaultNpc?: SecretVaultNpcId | null;
   currentZone: WorldZone;
   trialEnemiesAlive: number;
   bossPhase: 1 | 2;

@@ -32,6 +32,7 @@ export interface WorldPhysicsData {
   classVendorPositions?: Array<{ classId: PlayableClassId; x: number; z: number }>;
   portalPosition: { x: number; y: number; z: number };
   bossPortalPosition?: { x: number; y: number; z: number };
+  secretAltarPosition?: { x: number; y: number; z: number };
 }
 
 export interface PlayerPhysicsState {

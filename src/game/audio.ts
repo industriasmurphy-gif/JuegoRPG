@@ -11,8 +11,6 @@ class GameAudio {
   private droneOscA: OscillatorNode | null = null;
   private droneOscB: OscillatorNode | null = null;
   private droneSub: OscillatorNode | null = null;
-  private droneGain: GainNode | null = null;
-  private battleTimer: number | null = null;
   private battleZone: BattleAudioZone = 'cemetery';
   private battleIntensity = 0;
   private battleBossPhase2 = false;
@@ -61,7 +59,6 @@ class GameAudio {
     const dGain = ctx.createGain();
     dGain.gain.setValueAtTime(0.24, ctx.currentTime);
     dGain.connect(filter);
-    this.droneGain = dGain;
 
     const oscA = ctx.createOscillator();
     oscA.type = 'sawtooth';
@@ -87,7 +84,7 @@ class GameAudio {
     this.droneSub = sub;
 
     this.nextStepTime = ctx.currentTime + 0.05;
-    this.battleTimer = window.setInterval(() => this.tickBattleSequencer(), 85);
+    window.setInterval(() => this.tickBattleSequencer(), 85);
   }
 
   private scheduleBattleNote(
@@ -655,6 +652,27 @@ class GameAudio {
     gain.connect(ctx.destination);
     osc.start(now);
     osc.stop(now + 0.19);
+  }
+
+  public playShieldBlock(fullBlock: boolean) {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const freqs = fullBlock ? [520, 780, 1180] : [340, 510];
+    freqs.forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = idx === 0 ? 'triangle' : 'sine';
+      const t = now + idx * 0.014;
+      osc.frequency.setValueAtTime(freq, t);
+      osc.frequency.exponentialRampToValueAtTime(freq * 0.72, t + 0.22);
+      gain.gain.setValueAtTime(fullBlock ? 0.12 : 0.085, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.26);
+    });
   }
 }
 

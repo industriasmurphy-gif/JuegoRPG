@@ -23,10 +23,86 @@
     <link
       href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
       rel="stylesheet"
+      media="print"
+      onload="this.media='all'"
     />
+    <noscript>
+      <link
+        href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+        rel="stylesheet"
+      />
+    </noscript>
   </head>
-  <body class="bg-[#0e121c] text-slate-100 antialiased overflow-hidden select-none">
+  <body
+    class="bg-[#0e121c] text-slate-100 antialiased overflow-hidden select-none"
+    style="margin:0;background-color:#0e121c;"
+  >
     <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
+    <script>
+      (function () {
+        var t0 = Date.now();
+        function send(step, detail) {
+          try {
+            var payload = JSON.stringify({
+              step: step,
+              detail: detail ? String(detail).slice(0, 320) : '',
+              ms: Date.now() - t0,
+            });
+            if (navigator.sendBeacon) {
+              navigator.sendBeacon('/__monitor', payload);
+            } else {
+              fetch('/__monitor', { method: 'POST', body: payload, keepalive: true }).catch(function () {});
+            }
+          } catch (_) {}
+        }
+        window.__logBootEvent = send;
+        var uaTag = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent || '') ? 'mobile' : 'desktop';
+        send(
+          '01_html_parsed',
+          'ua=' + uaTag + ' vw=' + window.innerWidth + 'x' + window.innerHeight + ' dpr=' + (window.devicePixelRatio || 1),
+        );
+        window.addEventListener(
+          'error',
+          function (e) {
+            if (e && e.target && e.target !== window) {
+              var tag = e.target.tagName || 'RES';
+              var url = e.target.src || e.target.href || '';
+              send('ERR_resource_load', tag + ' ' + url);
+              return;
+            }
+            var src = e && e.filename ? ' @' + e.filename + ':' + e.lineno : '';
+            send('ERR_window_error', (e && e.message ? e.message : 'unknown') + src);
+          },
+          true,
+        );
+        window.addEventListener('unhandledrejection', function (e) {
+          var r = e && e.reason ? e.reason.stack || e.reason.message || String(e.reason) : 'unknown';
+          send('ERR_unhandledrejection', r);
+        });
+
+        var mainAttempt = 0;
+        window.__retryMain = function (baseSrc) {
+          var src = baseSrc || '/src/main.tsx';
+          mainAttempt += 1;
+          send('WARN_main_script_retry', 'attempt=' + mainAttempt + ' src=' + src);
+          if (mainAttempt > 4) return;
+          setTimeout(function () {
+            var sep = src.indexOf('?') === -1 ? '?' : '&';
+            var s = document.createElement('script');
+            s.type = 'module';
+            s.src = src + sep + 'retry=' + mainAttempt + '&t=' + Date.now();
+            s.onerror = function () {
+              window.__retryMain(src);
+            };
+            document.body.appendChild(s);
+          }, mainAttempt * 1000);
+        };
+      })();
+    </script>
+    <script
+      type="module"
+      src="/src/main.tsx"
+      onerror="window.__retryMain && window.__retryMain(this.getAttribute('src'))"
+    ></script>
   </body>
 </html>

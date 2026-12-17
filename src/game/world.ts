@@ -916,6 +916,27 @@ export function buildSanctuaryWorld(maxAnisotropy: number): BuiltWorld {
   // Permanent Boss Arena Portal location (centered atop the Far West Mausoleum Terrace)
   const bossPortalPos = { x: -16.6, y: 0.72, z: -2.5 };
 
+  // Secret Code-Gated Sanctuary Altar (South-East corner behind Armero, beside the gnarled dead tree)
+  const secretAltarPos = { x: 14.8, y: 0, z: 16.4 };
+  const secretDaisGeo = new THREE.CylinderGeometry(1.55, 1.78, 0.16, 8);
+  const secretDaisMesh = new THREE.Mesh(secretDaisGeo, darkStoneMat);
+  secretDaisMesh.position.set(secretAltarPos.x, 0.08, secretAltarPos.z);
+  secretDaisMesh.receiveShadow = true;
+  group.add(secretDaisMesh);
+
+  const secretRuneRingGeo = new THREE.TorusGeometry(1.52, 0.032, 8, 28);
+  secretRuneRingGeo.rotateX(Math.PI / 2);
+  const secretRuneRingMat = new THREE.MeshBasicMaterial({
+    color: 0xfacc15,
+    transparent: true,
+    opacity: 0.55,
+    toneMapped: false,
+  });
+  const secretRuneRingMesh = new THREE.Mesh(secretRuneRingGeo, secretRuneRingMat);
+  secretRuneRingMesh.position.set(secretAltarPos.x, 0.17, secretAltarPos.z);
+  group.add(secretRuneRingMesh);
+  disposables.push(secretDaisGeo, secretRuneRingGeo, secretRuneRingMat);
+
   return {
     group,
     physics: {
@@ -931,6 +952,7 @@ export function buildSanctuaryWorld(maxAnisotropy: number): BuiltWorld {
       classVendorPositions,
       portalPosition: portalPos,
       bossPortalPosition: bossPortalPos,
+      secretAltarPosition: secretAltarPos,
     },
     animatedPads,
     update(elapsed: number) {

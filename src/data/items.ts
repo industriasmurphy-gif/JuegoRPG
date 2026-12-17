@@ -257,8 +257,26 @@ export const CROWN_IMPERIAL_CRIMSON: GameItem = {
   requiredClass: 'sin_clase',
 };
 
-export const ROYAL_CROWN_ITEM: GameItem = CROWN_KING_ARTHUR;
 export const ALL_ROYAL_CROWNS: GameItem[] = [CROWN_KING_ARTHUR, CROWN_IMPERIAL_CRIMSON];
+
+export const GOLD_TRIMMED_SKULL_HOOD: GameItem = {
+  id: 'capucha_calavera_franjas_doradas',
+  name: 'Capucha Sombría de Calavera',
+  slot: 'casco',
+  rarity: 'mitico',
+  visualStyle: 'gold_trimmed_skull_hood',
+  description:
+    'Capucha negra gótica universal con franjas amarillas doradas en el contorno del rostro, hombros y espalda, rematada con una calavera tallada sobre el hombro derecho. Equipable por TODAS las clases sin restricción.',
+  stats: {
+    hp: 150,
+    sp: 95,
+    atk: 54,
+    def: 52,
+    vel: 36,
+    critPct: 16,
+  },
+  requiredClass: 'sin_clase',
+};
 
 export function isRoyalCrownStyle(visualStyle?: string): boolean {
   return (
@@ -266,6 +284,10 @@ export function isRoyalCrownStyle(visualStyle?: string): boolean {
     visualStyle === 'imperial_crimson_crown' ||
     visualStyle === 'royal_crown_percent'
   );
+}
+
+export function isUniversalHeadgearStyle(visualStyle?: string): boolean {
+  return isRoyalCrownStyle(visualStyle) || visualStyle === 'gold_trimmed_skull_hood';
 }
 
 export const STARTER_INVENTORY_ITEMS: GameItem[] = [
@@ -392,103 +414,6 @@ export const EMPTY_EQUIPMENT: EquippedGear = {
   arma2: null,
 };
 
-function cloneItem(item: GameItem): GameItem {
-  return {
-    ...item,
-    stats: { ...item.stats },
-    allowedSlots: item.allowedSlots ? [...item.allowedSlots] : undefined,
-    effects: item.effects ? [...item.effects] : undefined,
-    socketedGems: item.socketedGems ? item.socketedGems.map((g) => ({ ...g })) : undefined,
-    socketedGem: item.socketedGem ? { ...item.socketedGem } : undefined,
-  };
-}
-
-export const FULL_GEM_TEST_ARMOR_SET: Record<
-  'casco' | 'pechera' | 'guantes' | 'grebas' | 'botas',
-  GameItem
-> = {
-  casco: {
-    id: 'capucha_calavera_negra',
-    name: 'Capucha de Calavera',
-    slot: 'casco',
-    rarity: 'epico',
-    visualStyle: 'black_skull_hood',
-    description:
-      'Capucha negra gótica de tela oscura con calavera tallada en el hombro. Engarzada al máximo (Nv. 45).',
-    stats: { hp: 45, def: 16, atk: 12, vel: 8 },
-    requiredClass: 'sin_clase',
-    socketedGems: [
-      { type: 'defensa', level: 15 },
-      { type: 'vitalidad', level: 15 },
-      { type: 'espiritu', level: 15 },
-    ],
-  },
-  pechera: {
-    id: 'pechera_alba',
-    name: 'Coraza del Iniciado',
-    slot: 'pechera',
-    rarity: 'epico',
-    visualStyle: 'steel_chest',
-    description:
-      'Pechera reforzada con placas metálicas y hombreras balanceadas. Engarzada al máximo (Nv. 45).',
-    stats: { hp: 60, def: 20 },
-    requiredClass: 'sin_clase',
-    socketedGems: [
-      { type: 'defensa', level: 15 },
-      { type: 'vitalidad', level: 15 },
-      { type: 'espiritu', level: 15 },
-    ],
-  },
-  guantes: {
-    id: 'guantes_cuero',
-    name: 'Guanteletes de Cuero',
-    slot: 'guantes',
-    rarity: 'epico',
-    visualStyle: 'leather_gloves',
-    description:
-      'Protección flexible para antebrazos y nudillos que potencia fuerza y agilidad. Engarzada al máximo (Nv. 45).',
-    stats: { atk: 8, def: 6 },
-    requiredClass: 'sin_clase',
-    socketedGems: [
-      { type: 'fuerza', level: 15 },
-      { type: 'agilidad', level: 15 },
-      { type: 'vitalidad', level: 15 },
-    ],
-  },
-  grebas: {
-    id: 'grebas_sendero',
-    name: 'Grebas del Sendero',
-    slot: 'grebas',
-    rarity: 'epico',
-    visualStyle: 'iron_greaves',
-    description:
-      'Pantalones tácticos con placas en muslos y rodillas para combate intenso. Engarzada al máximo (Nv. 45).',
-    stats: { hp: 30, def: 14 },
-    requiredClass: 'sin_clase',
-    socketedGems: [
-      { type: 'defensa', level: 15 },
-      { type: 'vitalidad', level: 15 },
-      { type: 'espiritu', level: 15 },
-    ],
-  },
-  botas: {
-    id: 'botas_viento',
-    name: 'Botas de Travesía',
-    slot: 'botas',
-    rarity: 'epico',
-    visualStyle: 'travel_boots',
-    description:
-      'Botas altas con hebillas de bronce que aportan agilidad y estabilidad máxima. Engarzada al máximo (Nv. 45).',
-    stats: { def: 8, vel: 12 },
-    requiredClass: 'sin_clase',
-    socketedGems: [
-      { type: 'agilidad', level: 15 },
-      { type: 'defensa', level: 15 },
-      { type: 'vitalidad', level: 15 },
-    ],
-  },
-};
-
 export const FULL_GEM_CLASS_WEAPONS: GameItem[] = [
   {
     id: 'arma_clase_caballero',
@@ -611,7 +536,7 @@ export function getEffectiveRequiredClass(item: GameItem): CharacterClassId {
   // Universal items: wings, Royal Crowns, Aegis futuristic set, Sentinel Heart relic, trial loaners
   if (
     item.slot === 'alas' ||
-    isRoyalCrownStyle(item.visualStyle) ||
+    isUniversalHeadgearStyle(item.visualStyle) ||
     item.visualStyle.startsWith('futuristic_') ||
     item.visualStyle === 'sentinel_heart_necklace' ||
     item.id.startsWith('trial_loaner_') ||
@@ -816,25 +741,5 @@ export function resolveWeaponEquipSlot(
   // Single-hand classes (no dual-hand subclass unlocked): equip in item's natural hand & clear other hand
   const naturalSlot: EquipmentSlot = shield ? 'arma2' : 'arma1';
   return { targetSlot: naturalSlot, clearOtherHand: true };
-}
-
-export function createFullGemTestEquipment(): EquippedGear {
-  return {
-    alas: null,
-    casco: cloneItem(FULL_GEM_TEST_ARMOR_SET.casco),
-    collar: null,
-    pechera: cloneItem(FULL_GEM_TEST_ARMOR_SET.pechera),
-    guantes: cloneItem(FULL_GEM_TEST_ARMOR_SET.guantes),
-    grebas: cloneItem(FULL_GEM_TEST_ARMOR_SET.grebas),
-    botas: cloneItem(FULL_GEM_TEST_ARMOR_SET.botas),
-    anillo1: null,
-    anillo2: null,
-    arma1: cloneItem(FULL_GEM_CLASS_WEAPONS[0]),
-    arma2: null,
-  };
-}
-
-export function createFullGemTestInventory(): GameItem[] {
-  return FULL_GEM_CLASS_WEAPONS.slice(1).map(cloneItem);
 }
 

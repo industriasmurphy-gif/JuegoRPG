@@ -1252,3 +1252,202 @@ export function createTrialRealm(maxAnisotropy: number): TrialRealmController {
     },
   };
 }
+
+export interface SecretAltarPortalController {
+  group: THREE.Group;
+  hitMesh: THREE.Mesh;
+  position: { x: number; y: number; z: number };
+  setUnlocked: (unlocked: boolean) => void;
+  isUnlocked: () => boolean;
+  update: (dt: number, elapsed: number, nearPlayer: boolean) => void;
+  dispose: () => void;
+}
+
+/**
+ * Hidden Secret Code Monolith in the Cemetery South-East corner.
+ * Displays an ancient sealed obsidian pedestal until code 1994 + MURPHYGAMES is validated,
+ * then ignites a golden-violet dimensional portal leading to the Secret Testing Sanctuary.
+ */
+export function createSecretAltarAndPortal(pos: {
+  x: number;
+  y: number;
+  z: number;
+}): SecretAltarPortalController {
+  const group = new THREE.Group();
+  group.position.set(pos.x, pos.y, pos.z);
+  const disposables: Array<{ dispose: () => void }> = [];
+  const track = <T extends { dispose: () => void }>(item: T): T => {
+    disposables.push(item);
+    return item;
+  };
+
+  // Sealed Obsidian Rune Monolith (always visible as the secret site landmark)
+  const obsidianMat = track(
+    new THREE.MeshStandardMaterial({
+      color: 0x161924,
+      roughness: 0.42,
+      metalness: 0.58,
+    }),
+  );
+  const goldMat = track(
+    new THREE.MeshStandardMaterial({
+      color: 0xfacc15,
+      emissive: 0xca8a04,
+      emissiveIntensity: 0.42,
+      roughness: 0.25,
+      metalness: 0.85,
+    }),
+  );
+
+  const monolithGroup = new THREE.Group();
+  group.add(monolithGroup);
+
+  const plinthMesh = new THREE.Mesh(
+    track(new THREE.CylinderGeometry(0.62, 0.78, 0.42, 6)),
+    obsidianMat,
+  );
+  plinthMesh.position.y = 0.28;
+  plinthMesh.castShadow = true;
+  plinthMesh.receiveShadow = true;
+  monolithGroup.add(plinthMesh);
+
+  const pillarMesh = new THREE.Mesh(
+    track(new THREE.BoxGeometry(0.46, 1.38, 0.34)),
+    obsidianMat,
+  );
+  pillarMesh.position.y = 1.12;
+  pillarMesh.castShadow = true;
+  monolithGroup.add(pillarMesh);
+
+  const goldTrimBand = new THREE.Mesh(
+    track(new THREE.BoxGeometry(0.52, 0.08, 0.38)),
+    goldMat,
+  );
+  goldTrimBand.position.y = 1.65;
+  monolithGroup.add(goldTrimBand);
+
+  const crystalMat = track(
+    new THREE.MeshStandardMaterial({
+      color: 0xfde047,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 1.35,
+      roughness: 0.16,
+      metalness: 0.4,
+      toneMapped: false,
+    }),
+  );
+  const floatingCrystal = new THREE.Mesh(
+    track(new THREE.OctahedronGeometry(0.24, 0)),
+    crystalMat,
+  );
+  floatingCrystal.position.y = 2.15;
+  monolithGroup.add(floatingCrystal);
+
+  const altarLight = new THREE.PointLight(0xfacc15, 2.0, 9.5, 1.7);
+  altarLight.position.set(0, 2.1, 0.4);
+  monolithGroup.add(altarLight);
+
+  // Floating Label Sprite above the Secret Monolith / Portal
+  const labelCanvas = document.createElement('canvas');
+  labelCanvas.width = 512;
+  labelCanvas.height = 128;
+  const labelCtx = labelCanvas.getContext('2d');
+  const labelTex = track(new THREE.CanvasTexture(labelCanvas));
+  labelTex.colorSpace = THREE.SRGBColorSpace;
+  const labelMat = track(
+    new THREE.SpriteMaterial({
+      map: labelTex,
+      transparent: true,
+      depthWrite: false,
+      depthTest: false,
+    }),
+  );
+  const labelSprite = new THREE.Sprite(labelMat);
+  labelSprite.position.set(0, 3.25, 0);
+  labelSprite.scale.set(3.2, 0.8, 1);
+  group.add(labelSprite);
+
+  const drawLabel = (isOpen: boolean) => {
+    if (!labelCtx) return;
+    labelCtx.clearRect(0, 0, 512, 128);
+    labelCtx.fillStyle = isOpen ? 'rgba(24, 14, 42, 0.86)' : 'rgba(15, 18, 30, 0.84)';
+    labelCtx.beginPath();
+    labelCtx.roundRect(24, 22, 464, 84, 18);
+    labelCtx.fill();
+    labelCtx.lineWidth = 3;
+    labelCtx.strokeStyle = isOpen ? '#facc15' : '#eab308';
+    labelCtx.stroke();
+
+    labelCtx.textAlign = 'center';
+    labelCtx.fillStyle = '#fef08a';
+    labelCtx.font = 'bold 28px sans-serif';
+    labelCtx.fillText(isOpen ? 'PORTAL SECRETO ABIERTO' : 'ALTAR DEL CÓDIGO SECRETO', 256, 58);
+    labelCtx.fillStyle = isOpen ? '#e9d5ff' : '#cbd5e1';
+    labelCtx.font = '600 19px sans-serif';
+    labelCtx.fillText(isOpen ? 'Santuario de Pruebas' : 'Requiere Código + Palabra', 256, 88);
+    labelTex.needsUpdate = true;
+  };
+
+  // Unlocked Golden-Violet Portal Ring (hidden until code 1994 + MURPHYGAMES is validated)
+  const unlockedPortal = createDimensionalPortal({ x: 0, y: 0.14, z: 0 }, 'enter');
+  unlockedPortal.setActive(false);
+  group.add(unlockedPortal.group);
+
+  const goldenAuraGeo = track(new THREE.TorusGeometry(1.18, 0.06, 12, 42));
+  const goldenAuraMat = track(
+    new THREE.MeshBasicMaterial({
+      color: 0xfacc15,
+      transparent: true,
+      opacity: 0.88,
+      toneMapped: false,
+    }),
+  );
+  const goldenAuraRing = new THREE.Mesh(goldenAuraGeo, goldenAuraMat);
+  goldenAuraRing.position.set(0, 1.54, 0.08);
+  goldenAuraRing.visible = false;
+  group.add(goldenAuraRing);
+
+  const hitMesh = new THREE.Mesh(
+    track(new THREE.CylinderGeometry(1.45, 1.45, 3.0, 12)),
+    track(new THREE.MeshBasicMaterial({ visible: false })),
+  );
+  hitMesh.position.y = 1.5;
+  group.add(hitMesh);
+
+  let unlocked = false;
+  drawLabel(false);
+
+  return {
+    group,
+    hitMesh,
+    position: { ...pos },
+    setUnlocked(nextUnlocked: boolean) {
+      if (unlocked === nextUnlocked) return;
+      unlocked = nextUnlocked;
+      monolithGroup.visible = !unlocked;
+      unlockedPortal.setActive(unlocked);
+      goldenAuraRing.visible = unlocked;
+      drawLabel(unlocked);
+    },
+    isUnlocked() {
+      return unlocked;
+    },
+    update(dt: number, elapsed: number, nearPlayer: boolean) {
+      if (!unlocked) {
+        floatingCrystal.position.y = 2.15 + Math.sin(elapsed * 2.8) * 0.14;
+        floatingCrystal.rotation.y = elapsed * 1.4;
+        floatingCrystal.rotation.x = Math.sin(elapsed * 1.9) * 0.25;
+        altarLight.intensity = (nearPlayer ? 3.2 : 1.8) + Math.sin(elapsed * 4.2) * 0.4;
+      } else {
+        unlockedPortal.update(dt, elapsed, nearPlayer);
+        goldenAuraRing.rotation.z = -elapsed * 0.9;
+        const s = 1 + Math.sin(elapsed * 3.8) * 0.04;
+        goldenAuraRing.scale.set(s, s, 1);
+      }
+    },
+    dispose() {
+      unlockedPortal.dispose();
+      disposables.forEach((d) => d.dispose());
+    },
+  };
+}

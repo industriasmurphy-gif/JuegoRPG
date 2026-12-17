@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { applyDefMitigation, getMonsterStatsForLevel, MAX_LEVEL } from '../data/leveling';
+import { applyDefMitigation, getMonsterStatsForLevel } from '../data/leveling';
 import { AttackType } from '../types/game';
 import { CircleCollider, WorldPhysicsData } from './physics';
 import { DimensionalPortalController, createDimensionalPortal } from './portalAndTrialRealm';

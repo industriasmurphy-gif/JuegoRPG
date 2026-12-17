@@ -199,6 +199,46 @@ export function ItemIcon({ visualStyle, slot, className = 'w-7 h-7' }: ItemIconP
     );
   }
 
+  if (visualStyle === 'gold_trimmed_skull_hood') {
+    return (
+      <svg viewBox="0 0 36 36" fill="none" className={className} aria-hidden="true">
+        {/* Jet-black faceted gothic hood & shoulder mantle */}
+        <path
+          d="M18 4L10.5 9.5L8.2 19.5L4.5 28.5L11.5 31.2H24.5L31.5 28.5L27.8 19.5L25.5 9.5L18 4Z"
+          fill="#0B0D14"
+          stroke="#334155"
+          strokeWidth="1.2"
+          strokeLinejoin="round"
+        />
+        {/* Shadowed hood opening */}
+        <path
+          d="M18 9.2L12.5 13L11.8 21.8L15 24.4H21L24.2 21.8L23.5 13L18 9.2Z"
+          fill="#040508"
+        />
+        {/* Iconic bright yellow-gold front hood border framing the face */}
+        <path
+          d="M13.6 24.2L10.6 21.2L12 12.2L18 8.2L24 12.2L25.4 21.2L22.4 24.2"
+          stroke="#FACC15"
+          strokeWidth="2.3"
+          strokeLinecap="square"
+          strokeLinejoin="miter"
+        />
+        {/* Yellow-gold shoulder bands (left & right) + chest collar chevron */}
+        <path d="M4.8 27.6L11.2 26.8" stroke="#FACC15" strokeWidth="2.3" strokeLinecap="round" />
+        <path d="M24.8 26.8L31.2 27.6" stroke="#FACC15" strokeWidth="2.3" strokeLinecap="round" />
+        <path d="M13.5 27.6L18 29.8L22.5 27.6" stroke="#FDE047" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+        {/* Sculpted ivory skull on the right shoulder */}
+        <g transform="translate(26.8, 22.8)">
+          <circle cx="0" cy="-1.2" r="3.7" fill="#F3EBDD" stroke="#111827" strokeWidth="0.95" />
+          <rect x="-2.1" y="1.4" width="4.2" height="2.2" rx="0.7" fill="#F3EBDD" stroke="#111827" strokeWidth="0.85" />
+          <circle cx="-1.3" cy="-1" r="0.95" fill="#090D16" />
+          <circle cx="1.3" cy="-1" r="0.95" fill="#090D16" />
+          <path d="M0 0.2L-0.5 1.1H0.5Z" fill="#090D16" />
+        </g>
+      </svg>
+    );
+  }
+
   if (visualStyle === 'arthur_gold_crown' || visualStyle === 'royal_crown_percent') {
     return (
       <svg viewBox="0 0 36 36" fill="none" className={className} aria-hidden="true">

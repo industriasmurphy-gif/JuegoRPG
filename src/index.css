@@ -35,3 +35,28 @@
   background: rgba(217, 173, 91, 0.35);
   border-radius: 3px;
 }
+
+/* Colorblind accessibility filters (Daltonization SVG matrices + high-contrast mode) */
+.cb-filter-deuteranopia {
+  filter: url(#cb-deuteranopia);
+}
+.cb-filter-protanopia {
+  filter: url(#cb-protanopia);
+}
+.cb-filter-tritanopia {
+  filter: url(#cb-tritanopia);
+}
+.cb-filter-high_contrast {
+  filter: contrast(1.22) saturate(1.25);
+}
+
+.cb-enemy-bar-pattern {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(255, 255, 255, 0.24) 0px,
+    rgba(255, 255, 255, 0.24) 5px,
+    transparent 5px,
+    transparent 10px
+  );
+}
+

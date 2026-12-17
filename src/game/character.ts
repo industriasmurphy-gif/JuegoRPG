@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { getItemSocketedGems, getWeaponGlowProfile } from '../data/gems';
-import { getReencarnacionTier, hasWingEffect } from '../data/items';
+import { getReencarnacionTier, hasWingEffect, isShieldVisual } from '../data/items';
 import { ActiveSkillCast, AttackType, EquippedGear, GameItem, SocketedGem } from '../types/game';
 import {
   createAngelWingTexture,
@@ -39,6 +39,9 @@ export interface CharacterController {
   projectilesRoot: THREE.Group;
   applyEquipment: (gear: EquippedGear) => void;
   triggerAttack: (type: AttackType) => boolean;
+  triggerShieldGuard: () => boolean;
+  isShieldBlocking: () => boolean;
+  triggerBlockImpact: () => void;
   triggerSkill: (
     cast: ActiveSkillCast,
     targetPos?: { x: number; y: number; z: number },
@@ -3856,6 +3859,93 @@ export function createJotanaCharacter(maxAnisotropy: number): CharacterControlle
   shoulderSkull.scale.setScalar(1.14);
   hoodShoulderGroup.add(shoulderSkull);
 
+  // 1C-2. Golden-Yellow Trim Overlay for Capucha Sombría de Calavera (matches user reference stripes)
+  const hoodGoldTrimMat = new THREE.MeshStandardMaterial({
+    color: 0xfacc15,
+    emissive: 0xca8a04,
+    emissiveIntensity: 0.26,
+    roughness: 0.34,
+    metalness: 0.42,
+  });
+  disposables.push(hoodGoldTrimMat);
+
+  const hoodGoldTrimHeadGroup = new THREE.Group();
+  hoodGoldTrimHeadGroup.visible = false;
+  hoodHeadGroup.add(hoodGoldTrimHeadGroup);
+
+  // Angular golden-yellow face border frame (matching reference image 1/3)
+  const faceTrimPoints = [
+    new THREE.Vector3(-0.078, -0.118, 0.138),
+    new THREE.Vector3(-0.148, -0.072, 0.124),
+    new THREE.Vector3(-0.156, 0.068, 0.116),
+    new THREE.Vector3(-0.088, 0.154, 0.112),
+    new THREE.Vector3(0.0, 0.184, 0.116),
+    new THREE.Vector3(0.088, 0.154, 0.112),
+    new THREE.Vector3(0.156, 0.068, 0.116),
+    new THREE.Vector3(0.148, -0.072, 0.124),
+    new THREE.Vector3(0.078, -0.118, 0.138),
+  ];
+  const faceTrimCurve = new THREE.CatmullRomCurve3(faceTrimPoints, false, 'centripetal', 0.15);
+  const faceTrimGeo = new THREE.TubeGeometry(faceTrimCurve, 28, 0.017, 6, false);
+  const faceTrimMesh = new THREE.Mesh(faceTrimGeo, hoodGoldTrimMat);
+  faceTrimMesh.castShadow = true;
+  hoodGoldTrimHeadGroup.add(faceTrimMesh);
+  disposables.push(faceTrimGeo);
+
+  // Chin-corner golden collar clips (front cheeks)
+  const chinTabGeo = new THREE.BoxGeometry(0.032, 0.056, 0.028);
+  disposables.push(chinTabGeo);
+  [-1, 1].forEach((side) => {
+    const tab = new THREE.Mesh(chinTabGeo, hoodGoldTrimMat);
+    tab.position.set(side * 0.095, -0.118, 0.128);
+    tab.rotation.z = side * 0.18;
+    hoodGoldTrimHeadGroup.add(tab);
+  });
+
+  // Back-side hood ridge golden edge highlight (matching image 2/3)
+  const sideRidgeGeo = new THREE.BoxGeometry(0.016, 0.22, 0.026);
+  disposables.push(sideRidgeGeo);
+  [-1, 1].forEach((side) => {
+    const ridge = new THREE.Mesh(sideRidgeGeo, hoodGoldTrimMat);
+    ridge.position.set(side * 0.168, 0.015, -0.018);
+    ridge.rotation.z = side * -0.16;
+    hoodGoldTrimHeadGroup.add(ridge);
+  });
+
+  const hoodGoldTrimShoulderGroup = new THREE.Group();
+  hoodGoldTrimShoulderGroup.visible = false;
+  hoodShoulderGroup.add(hoodGoldTrimShoulderGroup);
+
+  // Bold yellow-gold horizontal shoulder bands (left & right shoulders, matching images 1/3 & 2/3)
+  const shoulderBandGeo = new THREE.BoxGeometry(0.148, 0.028, 0.162);
+  disposables.push(shoulderBandGeo);
+  [-1, 1].forEach((side) => {
+    const band = new THREE.Mesh(shoulderBandGeo, hoodGoldTrimMat);
+    band.position.set(side * 0.212, 0.072, 0.0);
+    band.rotation.z = side * -0.22;
+    hoodGoldTrimShoulderGroup.add(band);
+  });
+
+  // Front chest V-trim gold stripe
+  const chestStripeGeo = new THREE.BoxGeometry(0.088, 0.022, 0.022);
+  disposables.push(chestStripeGeo);
+  [-1, 1].forEach((side) => {
+    const frontV = new THREE.Mesh(chestStripeGeo, hoodGoldTrimMat);
+    frontV.position.set(side * 0.042, 0.048, 0.132);
+    frontV.rotation.z = side * 0.42;
+    hoodGoldTrimShoulderGroup.add(frontV);
+  });
+
+  // Back golden-yellow upward chevron ("^") matching reference image 2/3!
+  const backChevronGeo = new THREE.BoxGeometry(0.115, 0.028, 0.022);
+  disposables.push(backChevronGeo);
+  [-1, 1].forEach((side) => {
+    const chev = new THREE.Mesh(backChevronGeo, hoodGoldTrimMat);
+    chev.position.set(side * 0.046, 0.028, -0.134);
+    chev.rotation.z = side * -0.62;
+    hoodGoldTrimShoulderGroup.add(chev);
+  });
+
   // 2. IMPOSING FORM-FITTED GOTHIC STEEL PECHERA (Fitted Cuirass + Gorget + Tiered Spiked Pauldrons + Waist Tassets)
   const pecheraGroup = new THREE.Group();
   pecheraGroup.position.y = -0.22;
@@ -6121,6 +6211,33 @@ export function createJotanaCharacter(maxAnisotropy: number): CharacterControlle
     rifleOneHanded: boolean;
   }
 
+  let shieldGuardTimer = 0;
+  let shieldImpactTimer = 0;
+
+  const shieldWardGeo = new THREE.RingGeometry(0.28, 0.56, 6);
+  const shieldWardMat = new THREE.MeshBasicMaterial({
+    color: 0x38bdf8,
+    transparent: true,
+    opacity: 0,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    toneMapped: false,
+  });
+  const shieldWardMesh = new THREE.Mesh(shieldWardGeo, shieldWardMat);
+  shieldWardMesh.visible = false;
+  rig.add(shieldWardMesh);
+  disposables.push(shieldWardGeo, shieldWardMat);
+
+  const isShieldItem = (item: GameItem | null): boolean =>
+    Boolean(item && isShieldVisual(item.visualStyle));
+
+  const getShieldHandSide = (): 1 | -1 | 0 => {
+    if (isShieldItem(equippedArma2)) return -1;
+    if (isShieldItem(equippedArma1)) return 1;
+    return 0;
+  };
+
   let activeAttack: ActiveAttack | null = null;
   let pendingHit: PendingAttackHit | null = null;
   let activeSkillAnim: {
@@ -6265,6 +6382,8 @@ export function createJotanaCharacter(maxAnisotropy: number): CharacterControlle
       const cascoStyle = gear.casco?.visualStyle;
       const isPurpleCap = cascoStyle === 'purple_speed_cap';
       const isBlackHood = cascoStyle === 'black_skull_hood';
+      const isGoldSkullHood = cascoStyle === 'gold_trimmed_skull_hood';
+      const isAnyHood = isBlackHood || isGoldSkullHood;
       const isFuturisticHelm = cascoStyle === 'futuristic_helmet';
       const isArthurCrown =
         cascoStyle === 'arthur_gold_crown' || cascoStyle === 'royal_crown_percent';
@@ -6273,15 +6392,17 @@ export function createJotanaCharacter(maxAnisotropy: number): CharacterControlle
       const isSteelHelm =
         Boolean(gear.casco) &&
         !isPurpleCap &&
-        !isBlackHood &&
+        !isAnyHood &&
         !isFuturisticHelm &&
         !isAnyCrown;
-      isWearingBlackHood = isBlackHood;
+      isWearingBlackHood = isAnyHood;
 
       helmGroup.visible = isSteelHelm;
       capGroup.visible = isPurpleCap;
-      hoodHeadGroup.visible = isBlackHood;
-      hoodShoulderGroup.visible = isBlackHood;
+      hoodHeadGroup.visible = isAnyHood;
+      hoodShoulderGroup.visible = isAnyHood;
+      hoodGoldTrimHeadGroup.visible = isGoldSkullHood;
+      hoodGoldTrimShoulderGroup.visible = isGoldSkullHood;
       futuristicHelmGroup.visible = isFuturisticHelm;
       arthurCrownGroup.visible = isArthurCrown;
       crimsonCrownGroup.visible = isCrimsonCrown;
@@ -6310,7 +6431,7 @@ export function createJotanaCharacter(maxAnisotropy: number): CharacterControlle
       }
 
       // Raise halo slightly when wearing tall headgear or imperial crown
-      haloGroup.position.y = isBlackHood
+      haloGroup.position.y = isAnyHood
         ? 0.64
         : isCrimsonCrown
           ? 0.65
@@ -6759,20 +6880,32 @@ export function createJotanaCharacter(maxAnisotropy: number): CharacterControlle
         }
       }
 
+      const arma1IsShield = isShieldItem(equippedArma1);
+      const arma2IsShield = isShieldItem(equippedArma2);
+      const attackWeapon1 = equippedArma1 && !arma1IsShield ? equippedArma1 : null;
+      const attackWeapon2 = equippedArma2 && !arma2IsShield ? equippedArma2 : null;
+
+      // Shield hand NEVER attacks: if player only holds a shield (no attack weapon), raise shield guard instead!
+      if (!attackWeapon1 && !attackWeapon2 && (arma1IsShield || arma2IsShield)) {
+        shieldGuardTimer = 1.4;
+        combatHolsterTimer = OUT_OF_COMBAT_SHEATHE_DELAY;
+        return false;
+      }
+
       const combo = nextWeaponCombo;
       nextWeaponCombo = combo === 0 ? 1 : 0;
 
       let side: 1 | -1 = 1;
       let chosenItem: GameItem | null = null;
-      if (equippedArma1 && equippedArma2) {
+      if (attackWeapon1 && attackWeapon2) {
         side = combo === 0 ? 1 : -1;
-        chosenItem = side === 1 ? equippedArma1 : equippedArma2;
-      } else if (equippedArma1) {
+        chosenItem = side === 1 ? attackWeapon1 : attackWeapon2;
+      } else if (attackWeapon1) {
         side = 1;
-        chosenItem = equippedArma1;
-      } else if (equippedArma2) {
+        chosenItem = attackWeapon1;
+      } else if (attackWeapon2) {
         side = -1;
-        chosenItem = equippedArma2;
+        chosenItem = attackWeapon2;
       } else {
         side = combo === 0 ? 1 : -1;
         chosenItem = null;
@@ -6781,15 +6914,13 @@ export function createJotanaCharacter(maxAnisotropy: number): CharacterControlle
       const st = chosenItem?.visualStyle;
       const weaponAnim: WeaponAnimKind = !chosenItem
         ? 'unarmed'
-        : st === 'oak_shield' || st === 'tank_tower_shield'
-          ? 'shield'
-          : st === 'knight_greatsword' || st === 'tank_greatsword'
-            ? 'greatsword'
-            : st === 'shadow_dagger'
-              ? 'dagger'
-              : st === 'mage_staff'
-                ? 'staff'
-                : 'sword';
+        : st === 'knight_greatsword' || st === 'tank_greatsword'
+          ? 'greatsword'
+          : st === 'shadow_dagger'
+            ? 'dagger'
+            : st === 'mage_staff'
+              ? 'staff'
+              : 'sword';
 
       const animDuration =
         weaponAnim === 'dagger'
@@ -6800,9 +6931,7 @@ export function createJotanaCharacter(maxAnisotropy: number): CharacterControlle
               ? 0.56
               : weaponAnim === 'staff'
                 ? 0.5
-                : weaponAnim === 'shield'
-                  ? 0.46
-                  : 0.43;
+                : 0.43;
 
       activeAttack = {
         type: 'weapon',
@@ -6814,12 +6943,32 @@ export function createJotanaCharacter(maxAnisotropy: number): CharacterControlle
         hasWeapon: Boolean(chosenItem),
         weaponName: chosenItem?.name ?? null,
         weaponAnim,
-        isShieldBash: weaponAnim === 'shield',
+        isShieldBash: false,
         isBowShot: false,
         isRifleShot: false,
         rifleOneHanded: false,
       };
       return true;
+    },
+    triggerShieldGuard(): boolean {
+      const shieldSide = getShieldHandSide();
+      if (shieldSide === 0) return false;
+      if (hasAnyBackHolsterableWeapon()) {
+        sheatheAnim = null;
+        combatHolsterTimer = OUT_OF_COMBAT_SHEATHE_DELAY;
+        if (!backWeaponsInHand) {
+          attachBackWeaponsToHand();
+        }
+      }
+      shieldGuardTimer = 1.4;
+      return true;
+    },
+    isShieldBlocking(): boolean {
+      return shieldGuardTimer > 0 && getShieldHandSide() !== 0;
+    },
+    triggerBlockImpact(): void {
+      shieldImpactTimer = 0.28;
+      shieldGuardTimer = Math.max(shieldGuardTimer, 0.45);
     },
     isLastRifleShotOneHanded(): boolean {
       return lastRifleShotOneHanded;
@@ -7563,6 +7712,13 @@ export function createJotanaCharacter(maxAnisotropy: number): CharacterControlle
       // =====================================================================
       kickArcMesh.visible = false;
       weaponArcMesh.visible = false;
+      shieldWardMesh.visible = false;
+      if (shieldGuardTimer > 0) {
+        shieldGuardTimer = Math.max(0, shieldGuardTimer - dt);
+      }
+      if (shieldImpactTimer > 0) {
+        shieldImpactTimer = Math.max(0, shieldImpactTimer - dt);
+      }
       if (bowReadyTimer > 0) {
         bowReadyTimer = Math.max(0, bowReadyTimer - dt);
       }
@@ -8275,6 +8431,36 @@ export function createJotanaCharacter(maxAnisotropy: number): CharacterControlle
           activeSkillAnim = null;
           rig.rotation.y = 0;
         }
+      } else if (shieldGuardTimer > 0 && getShieldHandSide() !== 0) {
+        // Active Raised-Shield Defensive Guard Pose + Glowing Kinetic Barrier Ward
+        const shieldSide = getShieldHandSide();
+        const impactRecoil = shieldImpactTimer > 0 ? Math.sin((shieldImpactTimer / 0.28) * Math.PI) : 0;
+        const guardBlend = Math.min(1, shieldGuardTimer / 0.22);
+        chestBone.rotation.x = 0.08 - impactRecoil * 0.18;
+        spineBone.rotation.y = shieldSide * -0.32 * guardBlend;
+        neckBone.rotation.y = shieldSide * 0.28 * guardBlend;
+
+        if (shieldSide === -1) {
+          // Shield in Left Hand (arma2): brace across chest facing forward
+          leftShoulderBone.rotation.x = -1.22 + impactRecoil * 0.22;
+          leftShoulderBone.rotation.y = 0.56;
+          leftShoulderBone.rotation.z = 0.24;
+          leftElbowBone.rotation.x = -1.12;
+        } else {
+          // Shield in Right Hand (arma1): brace across chest facing forward
+          rightShoulderBone.rotation.x = -1.22 + impactRecoil * 0.22;
+          rightShoulderBone.rotation.y = -0.56;
+          rightShoulderBone.rotation.z = -0.24;
+          rightElbowBone.rotation.x = -1.12;
+        }
+
+        shieldWardMesh.visible = true;
+        shieldWardMesh.position.set(shieldSide * 0.14, 1.12, 0.62 - impactRecoil * 0.12);
+        shieldWardMesh.rotation.z = elapsed * 1.4;
+        const wardScale = 1 + impactRecoil * 0.34 + Math.sin(elapsed * 8) * 0.04;
+        shieldWardMesh.scale.setScalar(wardScale);
+        shieldWardMat.color.setHex(impactRecoil > 0.1 ? 0xfef08a : 0x38bdf8);
+        shieldWardMat.opacity = (0.42 + impactRecoil * 0.48) * guardBlend;
       } else if (equippedBow && bowReadyTimer > 0) {
         // Smooth archer combat-ready stance between consecutive rapid shots (arrow stays nocked on string!)
         const readyBlend = Math.min(1, bowReadyTimer / 0.45);

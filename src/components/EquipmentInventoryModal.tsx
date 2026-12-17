@@ -23,7 +23,7 @@ import {
   getEffectiveRequiredClass,
   getItemEquipLockReason,
   getReencarnacionTier,
-  isRoyalCrownStyle,
+  isUniversalHeadgearStyle,
 } from '../data/items';
 import { getClassDisplayName, getSubclassDisplayName, isTrialLoanerWeapon } from '../data/quests';
 import {
@@ -191,7 +191,7 @@ export function EquipmentInventoryModal({
       return null;
     }
     if (isTrialLoanerWeapon(item)) return null;
-    if (item.slot === 'alas' || isRoyalCrownStyle(item.visualStyle)) return null;
+    if (item.slot === 'alas' || isUniversalHeadgearStyle(item.visualStyle)) return null;
     if (characterClass === 'sin_clase') {
       return 'Elige una clase con Valerius primero';
     }
