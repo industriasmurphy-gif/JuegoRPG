@@ -1,0 +1,6 @@
+{
+  "name": "Jotana: Crónicas del Alba",
+  "description": "Juego RPG 3D de acción para celular y navegador protagonizado por Jotana, con físicas, colisiones, cofre interactivo, alas Reencarnación 3 e inventario completo.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
