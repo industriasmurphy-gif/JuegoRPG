@@ -16,14 +16,18 @@ import {
 import {
   CLASS_TRIALS,
   PLAYABLE_CLASS_ORDER,
+  SUBCLASS_TRIALS,
   formatStatRewards,
   getClassDisplayName,
+  getSubclassDisplayName,
+  getSubclassesForClass,
 } from '../data/quests';
 import {
   CharacterClassId,
   ClassQuestState,
   PermanentStats,
   PlayableClassId,
+  SubclassId,
 } from '../types/game';
 import { ItemIcon } from './ItemIcon';
 
@@ -31,11 +35,13 @@ interface ClassMasterModalProps {
   isOpen: boolean;
   gold: number;
   characterClass: CharacterClassId;
+  subclass: SubclassId | null;
   completedClasses: PlayableClassId[];
   permanentStats: PermanentStats;
   activeQuest: ClassQuestState | null;
   onClose: () => void;
   onAcceptQuest: (classId: PlayableClassId) => void;
+  onAcceptSubclassQuest: (subclassId: SubclassId) => void;
   onCompleteQuest: () => void;
   onAbandonQuest: () => void;
 }
@@ -59,16 +65,22 @@ export function ClassMasterModal({
   isOpen,
   gold,
   characterClass,
+  subclass,
   completedClasses,
   permanentStats,
   activeQuest,
   onClose,
   onAcceptQuest,
+  onAcceptSubclassQuest,
   onCompleteQuest,
   onAbandonQuest,
 }: ClassMasterModalProps) {
   const [selectedClass, setSelectedClass] = useState<PlayableClassId>(
     activeQuest?.classId ?? (characterClass !== 'sin_clase' ? characterClass : 'arquero'),
+  );
+  const availableSubclasses = getSubclassesForClass(characterClass);
+  const [selectedSubclass, setSelectedSubclass] = useState<SubclassId>(
+    availableSubclasses[0]?.subclassId ?? 'caballero_escudero',
   );
 
   if (!isOpen) return null;
@@ -79,8 +91,20 @@ export function ClassMasterModal({
       ? characterClass
       : completedClasses[0] ?? null;
   const completedDef = completedClassId ? CLASS_TRIALS[completedClassId] : null;
+  const classSubclasses = completedClassId ? getSubclassesForClass(completedClassId) : [];
+  const effectiveSelectedSubclass: SubclassId | null =
+    classSubclasses.some((s) => s.subclassId === selectedSubclass)
+      ? selectedSubclass
+      : classSubclasses[0]?.subclassId ?? null;
+  const selectedSubclassDef = effectiveSelectedSubclass
+    ? SUBCLASS_TRIALS[effectiveSelectedSubclass]
+    : null;
+  const unlockedSubclassDef = subclass ? SUBCLASS_TRIALS[subclass] : null;
 
   const activeTrialDef = activeQuest ? CLASS_TRIALS[activeQuest.classId] : null;
+  const activeSubclassDef = activeQuest?.subclassId
+    ? SUBCLASS_TRIALS[activeQuest.subclassId]
+    : null;
   const isQuestReady = Boolean(activeQuest && activeQuest.progress >= activeQuest.target);
   const selectedDef = CLASS_TRIALS[selectedClass];
   const hasAnyPermanentBonus =
@@ -133,11 +157,18 @@ export function ClassMasterModal({
         <div className="flex-1 overflow-y-auto rpg-scroll p-4 space-y-4">
           {/* Current Class & Permanent Bonus Summary */}
           <div className="rounded-xl bg-[#181521] border border-[#332c42] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div>
-              <span className="text-[#9f96b0]">Clase actual: </span>
-              <span className="font-display font-bold text-amber-300">
-                {getClassDisplayName(characterClass)}
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              <span>
+                <span className="text-[#9f96b0]">Clase actual: </span>
+                <span className="font-display font-bold text-amber-300">
+                  {getClassDisplayName(characterClass)}
+                </span>
               </span>
+              {subclass && (
+                <span className="px-2 py-0.5 rounded bg-sky-950/75 border border-sky-400/50 text-[11px] font-bold text-sky-200">
+                  Subclase: {getSubclassDisplayName(subclass)}
+                </span>
+              )}
             </div>
             {hasAnyPermanentBonus ? (
               <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono-num tabular-nums text-[11px] font-semibold text-emerald-300">
@@ -171,7 +202,9 @@ export function ClassMasterModal({
                   </div>
                   <div className="min-w-0">
                     <div className="text-[11px] font-semibold text-amber-300">
-                      Misión en curso · Clase {activeTrialDef.displayName} ({activeTrialDef.alias})
+                      {activeSubclassDef
+                        ? `Misión Secundaria · Subclase ${activeSubclassDef.displayName} (${activeSubclassDef.shortRole})`
+                        : `Misión en curso · Clase ${activeTrialDef.displayName} (${activeTrialDef.alias})`}
                     </div>
                     <h3 className="font-display text-base font-bold text-[#f7f2e8] truncate">
                       {activeQuest.title}
@@ -193,7 +226,7 @@ export function ClassMasterModal({
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between text-xs">
                   <span className="text-[#d6cfe3]">
-                    Derrotar {activeQuest.enemyName} en la Cripta de Pruebas
+                    Derrotar {activeQuest.enemyName} (Nv. {activeQuest.monsterLevel ?? 1}) en la Cripta de Pruebas
                   </span>
                   <span className="font-mono-num tabular-nums font-bold text-amber-200">
                     {Math.round((activeQuest.progress / activeQuest.target) * 100)}%
@@ -231,42 +264,48 @@ export function ClassMasterModal({
                     </span>
                   ))}
                 </div>
-                <div className="pt-1.5 border-t border-[#282236] grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                  <div className="flex items-center gap-2">
-                    <div className="w-9 h-9 rounded-lg bg-[#161c2c] border border-sky-400/40 flex items-center justify-center shrink-0">
-                      <ItemIcon
-                        visualStyle={activeTrialDef.trialLoanerWeapon.visualStyle}
-                        slot={activeTrialDef.trialLoanerWeapon.slot}
-                        className="w-7 h-7"
-                      />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-[10px] text-sky-300 font-semibold">
-                        Préstamo (se retira al terminar):
+                {activeSubclassDef ? (
+                  <div className="pt-1.5 border-t border-[#282236] text-xs text-sky-200 font-semibold">
+                    Desbloqueo de Subclase: {activeSubclassDef.unlockSummary}
+                  </div>
+                ) : (
+                  <div className="pt-1.5 border-t border-[#282236] grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                    <div className="flex items-center gap-2">
+                      <div className="w-9 h-9 rounded-lg bg-[#161c2c] border border-sky-400/40 flex items-center justify-center shrink-0">
+                        <ItemIcon
+                          visualStyle={activeTrialDef.trialLoanerWeapon.visualStyle}
+                          slot={activeTrialDef.trialLoanerWeapon.slot}
+                          className="w-7 h-7"
+                        />
                       </div>
-                      <div className="font-bold text-[#e2ddf0] truncate">
-                        {activeTrialDef.trialLoanerWeapon.name}
+                      <div className="min-w-0">
+                        <div className="text-[10px] text-sky-300 font-semibold">
+                          Préstamo (se retira al terminar):
+                        </div>
+                        <div className="font-bold text-[#e2ddf0] truncate">
+                          {activeTrialDef.trialLoanerWeapon.name}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <div className="w-9 h-9 rounded-lg bg-[#1d172a] border border-amber-400/40 flex items-center justify-center shrink-0">
+                        <ItemIcon
+                          visualStyle={activeTrialDef.weaponDrop.visualStyle}
+                          slot={activeTrialDef.weaponDrop.slot}
+                          className="w-7 h-7"
+                        />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-[10px] text-amber-300 font-semibold">
+                          Botín definitivo de monstruos:
+                        </div>
+                        <div className="font-bold text-[#f7f2e8] truncate">
+                          {activeTrialDef.weaponDrop.name}
+                        </div>
                       </div>
                     </div>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <div className="w-9 h-9 rounded-lg bg-[#1d172a] border border-amber-400/40 flex items-center justify-center shrink-0">
-                      <ItemIcon
-                        visualStyle={activeTrialDef.weaponDrop.visualStyle}
-                        slot={activeTrialDef.weaponDrop.slot}
-                        className="w-7 h-7"
-                      />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-[10px] text-amber-300 font-semibold">
-                        Botín definitivo de monstruos:
-                      </div>
-                      <div className="font-bold text-[#f7f2e8] truncate">
-                        {activeTrialDef.weaponDrop.name}
-                      </div>
-                    </div>
-                  </div>
-                </div>
+                )}
               </div>
 
               {isQuestReady ? (
@@ -283,14 +322,18 @@ export function ClassMasterModal({
                     className="w-full min-h-[48px] rounded-xl bg-[#d99b38] hover:bg-[#e8ab45] active:scale-[0.99] text-[#14110b] font-bold text-sm flex items-center justify-center gap-2 shadow-[0_0_24px_rgba(217,155,56,0.45)] transition-all"
                   >
                     <Sparkles className="w-4 h-4" />
-                    <span>Reclamar Clase, Puntos Permanentes y Oro</span>
+                    <span>
+                      {activeSubclassDef
+                        ? `Reclamar Subclase ${activeSubclassDef.displayName}`
+                        : 'Reclamar Clase, Puntos Permanentes y Oro'}
+                    </span>
                   </button>
                 </div>
               ) : (
                 <div className="space-y-2.5">
                   <p className="text-xs text-[#cfc6de] leading-relaxed">
                     «Aún no has completado los requisitos ({activeQuest.progress}/{activeQuest.target}).
-                    Atraviesa el <strong className="text-fuchsia-300">Portal Dimensional</strong> en el altar norte. Cuidado: los guardianes atacan en grupo cuando caen al 5% de vida.»
+                    Atraviesa el <strong className="text-fuchsia-300">Portal Dimensional</strong> en el altar norte.»
                   </p>
                   <div className="flex gap-2">
                     <button
@@ -306,7 +349,7 @@ export function ClassMasterModal({
                       onClick={onAbandonQuest}
                       className="min-h-[44px] px-3.5 rounded-xl bg-[#221d2e] hover:bg-[#2d263d] border border-[#3f3752] text-[#c5bbd6] text-xs font-semibold transition-colors"
                     >
-                      Cambiar clase
+                      {activeSubclassDef ? 'Cancelar misión' : 'Cambiar clase'}
                     </button>
                   </div>
                 </div>
@@ -332,10 +375,108 @@ export function ClassMasterModal({
                 </div>
               </div>
 
-              <p className="text-xs sm:text-sm text-[#d4cce3] leading-relaxed">
-                «Ya completaste tu misión de ascenso, Elid. Has demostrado tu valía en la Cripta de
-                Pruebas y tu camino como <strong className="text-amber-300">{completedDef.displayName}</strong> está sellado. No tengo más misiones para ti.»
-              </p>
+              {unlockedSubclassDef ? (
+                <div
+                  className={`rounded-xl border p-3.5 space-y-1.5 ${unlockedSubclassDef.accentBorderClass} ${unlockedSubclassDef.accentBgClass}`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className={`text-xs font-bold ${unlockedSubclassDef.accentTextClass}`}>
+                      Subclase Desbloqueada · {unlockedSubclassDef.shortRole}
+                    </span>
+                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                  </div>
+                  <div className="font-display text-sm font-bold text-white">
+                    {unlockedSubclassDef.displayName}
+                  </div>
+                  <p className="text-xs text-[#d6cfe3] leading-relaxed">
+                    {unlockedSubclassDef.unlockSummary}
+                  </p>
+                </div>
+              ) : classSubclasses.length > 0 && selectedSubclassDef ? (
+                <div className="rounded-xl border border-sky-400/45 bg-[#121625] p-3.5 space-y-3">
+                  <div>
+                    <div className="text-[11px] font-bold uppercase tracking-wider text-sky-300">
+                      Misión Secundaria de Subclase ({completedDef.displayName})
+                    </div>
+                    <p className="text-xs text-[#cfd6e8] mt-0.5 leading-relaxed">
+                      «Al ser ya <strong className="text-amber-300">{completedDef.displayName}</strong>, puedes elegir una especialización de doble mano mediante una prueba secundaria en la Cripta (enemigos Nv. 10).»
+                    </p>
+                  </div>
+
+                  {classSubclasses.length > 1 && (
+                    <div className="grid grid-cols-2 gap-2">
+                      {classSubclasses.map((sc) => {
+                        const isSel = sc.subclassId === selectedSubclassDef.subclassId;
+                        return (
+                          <button
+                            key={sc.subclassId}
+                            type="button"
+                            onClick={() => setSelectedSubclass(sc.subclassId)}
+                            className={`rounded-xl border p-2.5 text-left transition-all ${
+                              isSel
+                                ? 'border-amber-400 bg-[#261f16] ring-2 ring-amber-400/35'
+                                : 'border-[#33304a] bg-[#171625] hover:border-[#4f4870]'
+                            }`}
+                          >
+                            <div className={`text-[10px] font-bold ${sc.accentTextClass}`}>
+                              {sc.shortRole}
+                            </div>
+                            <div className="font-display text-xs font-bold text-[#f7f2e8] leading-snug mt-0.5">
+                              {sc.displayName}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  <div className="rounded-xl bg-[#0e101b] border border-[#2a2f47] p-3 space-y-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className={`text-[11px] font-bold ${selectedSubclassDef.accentTextClass}`}>
+                          {selectedSubclassDef.displayName} · {selectedSubclassDef.shortRole}
+                        </div>
+                        <h4 className="font-display text-sm font-bold text-[#f7f2e8]">
+                          {selectedSubclassDef.questTitle}
+                        </h4>
+                      </div>
+                      <span className="text-xs font-mono-num tabular-nums font-bold text-amber-300 shrink-0 flex items-center gap-1">
+                        <Coins className="w-3.5 h-3.5" />+{selectedSubclassDef.rewardGold.toLocaleString('es-ES')}
+                      </span>
+                    </div>
+                    <p className="text-xs text-[#c7c2db] leading-relaxed">
+                      {selectedSubclassDef.questDescription}
+                    </p>
+                    <div className="text-[11px] font-semibold text-sky-200">
+                      Desbloquea: {selectedSubclassDef.unlockSummary}
+                    </div>
+                    <div className="flex flex-wrap gap-1.5 text-[11px] font-mono-num tabular-nums font-bold text-emerald-300 pt-1">
+                      {formatStatRewards(selectedSubclassDef.rewardStats).map((s) => (
+                        <span
+                          key={s}
+                          className="px-2 py-0.5 rounded bg-emerald-950/60 border border-emerald-500/40"
+                        >
+                          {s} perm.
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => onAcceptSubclassQuest(selectedSubclassDef.subclassId)}
+                    className="w-full min-h-[46px] px-4 rounded-xl bg-sky-500 hover:bg-sky-400 active:scale-[0.99] text-slate-950 font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all"
+                  >
+                    <Sparkles className="w-4 h-4" />
+                    <span>Aceptar Misión Secundaria y Abrir Portal</span>
+                  </button>
+                </div>
+              ) : (
+                <p className="text-xs sm:text-sm text-[#d4cce3] leading-relaxed">
+                  «Ya completaste tu misión de ascenso, Elid. Has demostrado tu valía en la Cripta de
+                  Pruebas y tu camino como <strong className="text-amber-300">{completedDef.displayName}</strong> está sellado.»
+                </p>
+              )}
 
               {/* Permanent Class Bonuses & Signature Weapon Recap */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">

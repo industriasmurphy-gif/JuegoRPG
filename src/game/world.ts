@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { PlayableClassId } from '../types/game';
+import { PlayableClassId, ReincarnationTier } from '../types/game';
 import { BoxCollider, CircleCollider, WorldPhysicsData } from './physics';
 import {
   createGraveyardGroundTexture,
@@ -426,34 +426,34 @@ export function buildSanctuaryWorld(maxAnisotropy: number): BuiltWorld {
   });
   disposables.push(flagstoneMat);
 
-  // Central Sanctuary Roundabout Courtyard
-  const plazaRingGeo = new THREE.CylinderGeometry(4.6, 4.9, 0.035, 24);
+  // Central Sanctuary Plaza (Elid spawns at z=4.0 facing Valerius at z=-1.6)
+  const plazaRingGeo = new THREE.CylinderGeometry(5.2, 5.5, 0.035, 24);
   const plazaRing = new THREE.Mesh(plazaRingGeo, flagstoneMat);
-  plazaRing.position.set(0, 0.015, 1.8);
+  plazaRing.position.set(0, 0.015, 0.6);
   plazaRing.receiveShadow = true;
   group.add(plazaRing);
   disposables.push(plazaRingGeo);
 
-  // North Avenue (from central plaza toward North Crypt Dais)
+  // North Ascension Avenue (connecting Valerius -> 3 Wing-Bearer NPCs -> North Portal Dais)
   for (let i = 0; i < 6; i++) {
-    const pz = -3.4 - i * 1.35;
-    const stoneGeo = new THREE.BoxGeometry(2.1 - (i % 2) * 0.16, 0.04, 1.05);
+    const pz = -4.2 - i * 1.25;
+    const stoneGeo = new THREE.BoxGeometry(2.3 - (i % 2) * 0.16, 0.04, 1.0);
     const stone = new THREE.Mesh(stoneGeo, flagstoneMat);
     stone.position.set(0, 0.016, pz);
-    stone.rotation.y = ((i % 3) - 1) * 0.04;
+    stone.rotation.y = ((i % 3) - 1) * 0.03;
     stone.receiveShadow = true;
     group.add(stone);
     disposables.push(stoneGeo);
   }
 
-  // East & West Avenues (connecting Class Master, Boss Terrace & Gem Merchant)
+  // East & West Avenues (West: Training & Boss Portal | East: Gem Merchant & Nova Armory)
   for (let i = 0; i < 5; i++) {
-    const offset = 5.4 + i * 1.45;
+    const offset = 5.8 + i * 1.45;
     for (const dir of [-1, 1]) {
-      const stoneGeo = new THREE.BoxGeometry(1.1, 0.04, 1.65 - (i % 2) * 0.14);
+      const stoneGeo = new THREE.BoxGeometry(1.15, 0.04, 1.65 - (i % 2) * 0.14);
       const stone = new THREE.Mesh(stoneGeo, flagstoneMat);
-      stone.position.set(dir * offset, 0.016, 2.2);
-      stone.rotation.y = ((i % 3) - 1) * 0.04;
+      stone.position.set(dir * offset, 0.016, 0.2);
+      stone.rotation.y = ((i % 3) - 1) * 0.03;
       stone.receiveShadow = true;
       group.add(stone);
       disposables.push(stoneGeo);
@@ -564,9 +564,9 @@ export function buildSanctuaryWorld(maxAnisotropy: number): BuiltWorld {
   const pillarCoords: Array<[string, number, number, number, boolean]> = [
     ['pillar_nw', -4.3, -17.6, 3.9, false],
     ['pillar_ne', 4.3, -17.6, 3.9, false],
-    ['pillar_plaza_nw', -11.4, -9.8, 2.8, true],
-    ['pillar_plaza_ne', 11.4, -9.8, 3.2, false],
-    ['pillar_east_ruin', 15.6, -2.8, 2.6, true],
+    ['pillar_plaza_nw', -13.2, -11.4, 2.8, true],
+    ['pillar_plaza_ne', 12.2, -10.8, 3.2, false],
+    ['pillar_east_ruin', 17.6, -7.2, 2.6, true],
   ];
   pillarCoords.forEach(([id, px, pz, h, broken]) => {
     const pillar = createGothicPillar(stoneMat, mossMat, ironMat, h, 0.56, broken, disposables);
@@ -624,12 +624,12 @@ export function buildSanctuaryWorld(maxAnisotropy: number): BuiltWorld {
     });
   });
 
-  // Wrought-Iron Haunted Lantern Posts framing the main avenues cleanly
+  // Wrought-Iron Haunted Lantern Posts framing the 4 hub avenues cleanly
   const lanternCoords: Array<[string, number, number, number, boolean]> = [
-    ['lantern_n_w', -3.4, -9.8, -0.3, true],
-    ['lantern_n_e', 3.4, -9.8, -2.8, true],
-    ['lantern_w_road', -11.6, 0.0, 0.25, true],
-    ['lantern_e_road', 11.6, 0.0, -2.9, true],
+    ['lantern_n_w', -3.6, -11.4, -0.3, true],
+    ['lantern_n_e', 3.6, -11.4, -2.8, true],
+    ['lantern_w_road', -12.4, 2.4, 0.25, true],
+    ['lantern_e_road', 12.4, 2.4, -2.9, true],
     ['lantern_s_w', -10.8, 12.6, 0.85, false],
     ['lantern_s_e', 10.8, 12.6, 2.3, false],
   ];
@@ -739,29 +739,87 @@ export function buildSanctuaryWorld(maxAnisotropy: number): BuiltWorld {
   disposables.push(wispGeo, wispMat);
 
   // =========================================================================
-  // WELL-SPACED SANCTUARY LANDMARKS & NPCS (MINIMUM 7m–9.5m SEPARATION!)
+  // ORGANIZED 4-WING DEMO HUB (CLEAR SIGHTLINES & ZERO CLUTTER)
   // =========================================================================
 
-  // 1. North-East Wing: Treasure Chest Altar (Reencarnación 3)
-  const chestPos = { x: 6.0, z: -6.8 };
-  const tileGeo = new THREE.CylinderGeometry(1.25, 1.4, 0.1, 8);
-  const tileMesh = new THREE.Mesh(tileGeo, stoneMat);
-  tileMesh.position.set(chestPos.x, 0.05, chestPos.z);
-  tileMesh.receiveShadow = true;
-  group.add(tileMesh);
-  disposables.push(tileGeo);
+  // 1. CENTER PLAZA: Maestro de Clases (Valerius) — directly ahead of Elid's spawn!
+  const classMasterPos = { x: 0.0, z: -1.6 };
+  const masterTileGeo = new THREE.CylinderGeometry(1.42, 1.58, 0.1, 8);
+  const masterTileMesh = new THREE.Mesh(masterTileGeo, darkStoneMat);
+  masterTileMesh.position.set(classMasterPos.x, 0.05, classMasterPos.z);
+  masterTileMesh.receiveShadow = true;
+  group.add(masterTileMesh);
+  disposables.push(masterTileGeo);
 
   circles.push({
-    id: 'chest_collider',
-    x: chestPos.x,
-    z: chestPos.z,
-    radius: 0.72,
-    height: 1.1,
+    id: 'class_master_collider',
+    x: classMasterPos.x,
+    z: classMasterPos.z,
+    radius: 0.78,
+    height: 2.2,
   });
 
-  // 2. North-West Wing: Dedicated Combat Training Ring (wide open sparring area!)
-  const npcPos = { x: -6.0, z: -6.8 };
-  const npcTileGeo = new THREE.CylinderGeometry(1.3, 1.45, 0.1, 8);
+  // 2. NORTH WING (ASCENSIÓN): 3 Wing-Bearer Reincarnation NPCs replacing the old chest
+  const reincarnationNpcPositions: Array<{ tier: ReincarnationTier; x: number; z: number }> = [
+    { tier: 1, x: -6.2, z: -8.2 },
+    { tier: 2, x: 0.0, z: -9.0 },
+    { tier: 3, x: 6.2, z: -8.2 },
+  ];
+  const reincTileGeo = new THREE.CylinderGeometry(1.38, 1.54, 0.12, 8);
+  const reincRimGeo = new THREE.TorusGeometry(1.42, 0.028, 8, 24);
+  reincRimGeo.rotateX(Math.PI / 2);
+  disposables.push(reincTileGeo, reincRimGeo);
+
+  const tierRimColors: Record<ReincarnationTier, number> = {
+    1: 0xfef08a, // Alba Dorado
+    2: 0x67e8f9, // Crepúsculo Celeste
+    3: 0xf0abfc, // Eclipse Magenta
+  };
+
+  reincarnationNpcPositions.forEach((rp) => {
+    const rTile = new THREE.Mesh(reincTileGeo, stoneMat);
+    rTile.position.set(rp.x, 0.06, rp.z);
+    rTile.receiveShadow = true;
+    group.add(rTile);
+
+    const rimMat = new THREE.MeshBasicMaterial({
+      color: tierRimColors[rp.tier],
+      toneMapped: false,
+    });
+    const rimMesh = new THREE.Mesh(reincRimGeo, rimMat);
+    rimMesh.position.set(rp.x, 0.13, rp.z);
+    group.add(rimMesh);
+    disposables.push(rimMat);
+
+    circles.push({
+      id: `reincarnation_npc_${rp.tier}`,
+      x: rp.x,
+      z: rp.z,
+      radius: 0.76,
+      height: 2.35,
+    });
+  });
+
+  // 3. NORTH-WEST WING: Comandante Rowan (Misión de Rescate)
+  const missionGiverPos = { x: -11.4, z: -6.8 };
+  const missionTileGeo = new THREE.CylinderGeometry(1.34, 1.48, 0.1, 8);
+  const missionTileMesh = new THREE.Mesh(missionTileGeo, stoneMat);
+  missionTileMesh.position.set(missionGiverPos.x, 0.05, missionGiverPos.z);
+  missionTileMesh.receiveShadow = true;
+  group.add(missionTileMesh);
+  disposables.push(missionTileGeo);
+
+  circles.push({
+    id: 'mission_giver_collider',
+    x: missionGiverPos.x,
+    z: missionGiverPos.z,
+    radius: 0.76,
+    height: 2.2,
+  });
+
+  // 4. WEST WING (ENTRENAMIENTO & JEFE): Guardián de Práctica
+  const npcPos = { x: -9.2, z: 0.2 };
+  const npcTileGeo = new THREE.CylinderGeometry(1.34, 1.48, 0.1, 8);
   const npcTileMesh = new THREE.Mesh(npcTileGeo, darkStoneMat);
   npcTileMesh.position.set(npcPos.x, 0.05, npcPos.z);
   npcTileMesh.receiveShadow = true;
@@ -776,8 +834,8 @@ export function buildSanctuaryWorld(maxAnisotropy: number): BuiltWorld {
     height: 2.1,
   });
 
-  // 3. East Avenue Pavilion: Gem Merchant & Forge
-  const merchantPos = { x: 9.0, z: 2.2 };
+  // 5. EAST WING (COMERCIO & FORJA): Comerciante & Forja de Gemas
+  const merchantPos = { x: 9.2, z: 0.2 };
   const merchantTileGeo = new THREE.CylinderGeometry(1.38, 1.54, 0.1, 8);
   const merchantTileMesh = new THREE.Mesh(merchantTileGeo, stoneMat);
   merchantTileMesh.position.set(merchantPos.x, 0.05, merchantPos.z);
@@ -793,47 +851,48 @@ export function buildSanctuaryWorld(maxAnisotropy: number): BuiltWorld {
     height: 2.1,
   });
 
-  // 4. West Avenue Pavilion: Class Master (Valerius)
-  const classMasterPos = { x: -9.0, z: 2.2 };
-  const masterTileGeo = new THREE.CylinderGeometry(1.38, 1.54, 0.1, 8);
-  const masterTileMesh = new THREE.Mesh(masterTileGeo, darkStoneMat);
-  masterTileMesh.position.set(classMasterPos.x, 0.05, classMasterPos.z);
-  masterTileMesh.receiveShadow = true;
-  group.add(masterTileMesh);
-  disposables.push(masterTileGeo);
+  // 6. FAR EAST TECH TERRACE: Comandante Nova (Armería Futurista)
+  const techVendorPos = { x: 14.8, z: -2.8 };
+  const techTileGeo = new THREE.CylinderGeometry(1.42, 1.58, 0.12, 8);
+  const techTileMat = new THREE.MeshStandardMaterial({
+    color: 0x262f3d,
+    roughness: 0.42,
+    metalness: 0.68,
+  });
+  const techTileMesh = new THREE.Mesh(techTileGeo, techTileMat);
+  techTileMesh.position.set(techVendorPos.x, 0.06, techVendorPos.z);
+  techTileMesh.receiveShadow = true;
+  group.add(techTileMesh);
+
+  const techRimGeo = new THREE.TorusGeometry(1.44, 0.024, 8, 8);
+  techRimGeo.rotateX(Math.PI / 2);
+  const techRimMat = new THREE.MeshStandardMaterial({
+    color: 0xf4fbff,
+    emissive: 0xdcf4ff,
+    emissiveIntensity: 1.35,
+    roughness: 0.2,
+    toneMapped: false,
+  });
+  const techRimMesh = new THREE.Mesh(techRimGeo, techRimMat);
+  techRimMesh.position.set(techVendorPos.x, 0.12, techVendorPos.z);
+  group.add(techRimMesh);
+  disposables.push(techTileGeo, techTileMat, techRimGeo, techRimMat);
 
   circles.push({
-    id: 'class_master_collider',
-    x: classMasterPos.x,
-    z: classMasterPos.z,
+    id: 'tech_vendor_collider',
+    x: techVendorPos.x,
+    z: techVendorPos.z,
     radius: 0.78,
     height: 2.2,
   });
 
-  // 5. North Promenade Center: Mission Giver NPC (Comandante Rowan) directly in front of the Mission Portal stairs!
-  const missionGiverPos = { x: 0.0, z: -6.8 };
-  const missionTileGeo = new THREE.CylinderGeometry(1.36, 1.52, 0.1, 8);
-  const missionTileMesh = new THREE.Mesh(missionTileGeo, stoneMat);
-  missionTileMesh.position.set(missionGiverPos.x, 0.05, missionGiverPos.z);
-  missionTileMesh.receiveShadow = true;
-  group.add(missionTileMesh);
-  disposables.push(missionTileGeo);
-
-  circles.push({
-    id: 'mission_giver_collider',
-    x: missionGiverPos.x,
-    z: missionGiverPos.z,
-    radius: 0.78,
-    height: 2.2,
-  });
-
-  // 6. Grand Southern Guild Semicircle: 5 Class Vendor NPCs (~7–8m apart each!)
+  // 7. SOUTH ARCADE: 5 Class Vendor NPCs cleanly spaced in a semicircle
   const classVendorPositions: Array<{ classId: PlayableClassId; x: number; z: number }> = [
-    { classId: 'caballero', x: -13.4, z: 9.6 },
-    { classId: 'tanque', x: -6.9, z: 14.0 },
-    { classId: 'mago', x: 0.0, z: 15.6 },
-    { classId: 'arquero', x: 6.9, z: 14.0 },
-    { classId: 'armero', x: 13.4, z: 9.6 },
+    { classId: 'caballero', x: -13.4, z: 9.8 },
+    { classId: 'tanque', x: -6.9, z: 13.8 },
+    { classId: 'mago', x: 0.0, z: 15.2 },
+    { classId: 'arquero', x: 6.9, z: 13.8 },
+    { classId: 'armero', x: 13.4, z: 9.8 },
   ];
   const vendorTileGeo = new THREE.CylinderGeometry(1.24, 1.38, 0.1, 8);
   disposables.push(vendorTileGeo);
@@ -863,11 +922,12 @@ export function buildSanctuaryWorld(maxAnisotropy: number): BuiltWorld {
       arenaRadius: 27.5,
       circles,
       boxes,
-      chestPosition: chestPos,
       npcPosition: npcPos,
       merchantPosition: merchantPos,
       classMasterPosition: classMasterPos,
       missionGiverPosition: missionGiverPos,
+      techVendorPosition: techVendorPos,
+      reincarnationNpcPositions,
       classVendorPositions,
       portalPosition: portalPos,
       bossPortalPosition: bossPortalPos,

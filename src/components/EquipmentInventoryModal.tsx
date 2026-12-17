@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Coins, Gem, Hammer, Shield, Sparkles, Trash2, X } from 'lucide-react';
+import { BookOpen, Coins, Crown, Gem, Hammer, Lock, Shield, Sparkles, Trash2, X } from 'lucide-react';
 import {
   GEM_CATALOG,
   GEM_TYPES_ORDERED,
@@ -20,9 +20,12 @@ import {
   SLOT_LABELS,
   SLOT_SHORT_LABELS,
   formatWingEffects,
+  getEffectiveRequiredClass,
+  getItemEquipLockReason,
   getReencarnacionTier,
+  isRoyalCrownStyle,
 } from '../data/items';
-import { getClassDisplayName } from '../data/quests';
+import { getClassDisplayName, getSubclassDisplayName, isTrialLoanerWeapon } from '../data/quests';
 import {
   CharacterClassId,
   EquipmentSlot,
@@ -32,17 +35,21 @@ import {
   GemType,
   PermanentStats,
   PlayableClassId,
+  SubclassId,
 } from '../types/game';
 import { ItemIcon } from './ItemIcon';
 
 interface EquipmentInventoryModalProps {
   isOpen: boolean;
   gold: number;
+  level?: number;
   gemPouch: GemPouch;
   equippedGear: EquippedGear;
   inventory: GameItem[];
   characterClass: CharacterClassId;
+  subclass: SubclassId | null;
   completedClasses: PlayableClassId[];
+  learnedSkillIds: string[];
   permanentStats: PermanentStats;
   totalStats: {
     hp: number;
@@ -53,6 +60,7 @@ interface EquipmentInventoryModalProps {
   };
   onClose: () => void;
   onEquipItem: (item: GameItem, targetSlot?: EquipmentSlot) => void;
+  onLearnSkillBook: (item: GameItem) => void;
   onUnequipSlot: (slot: EquipmentSlot) => void;
   onUnequipAll: () => void;
   onOpenMerchantForge: () => void;
@@ -133,15 +141,19 @@ function GemCrystalIcon({ color, level }: { color: string; level: number }) {
 export function EquipmentInventoryModal({
   isOpen,
   gold,
+  level = 1,
   gemPouch,
   equippedGear,
   inventory,
   characterClass,
+  subclass,
   completedClasses,
+  learnedSkillIds,
   permanentStats,
   totalStats,
   onClose,
   onEquipItem,
+  onLearnSkillBook,
   onUnequipSlot,
   onUnequipAll,
   onOpenMerchantForge,
@@ -169,11 +181,29 @@ export function EquipmentInventoryModal({
 
   if (!isOpen) return null;
 
+  const getItemLockReason = (item: GameItem): string | null => {
+    const reqClass = getEffectiveRequiredClass(item);
+    if (item.itemType === 'skill_book') {
+      if (characterClass === 'sin_clase') return 'Elige una clase con Valerius';
+      if (reqClass !== 'sin_clase' && reqClass !== characterClass) {
+        return `Solo clase ${getClassDisplayName(reqClass)}`;
+      }
+      return null;
+    }
+    if (isTrialLoanerWeapon(item)) return null;
+    if (item.slot === 'alas' || isRoyalCrownStyle(item.visualStyle)) return null;
+    if (characterClass === 'sin_clase') {
+      return 'Elige una clase con Valerius primero';
+    }
+    return getItemEquipLockReason(item, characterClass, subclass);
+  };
+
   const filteredItems =
     filter === 'gemas'
       ? []
       : inventory.filter((item) => {
           if (filter === 'todo') return true;
+          if (item.itemType === 'skill_book') return false;
           if (filter === 'armadura') return ARMOR_SLOTS.includes(item.slot);
           if (filter === 'joyas') return JEWELRY_SLOTS.includes(item.slot);
           return item.slot === 'arma1' || item.slot === 'arma2';
@@ -299,7 +329,8 @@ export function EquipmentInventoryModal({
               Inventario · Elid
             </span>
             <span className="text-xs text-[#9c93ad] hidden sm:inline whitespace-nowrap">
-              · Nv. 1 · {getClassDisplayName(characterClass)}
+              · Nv. {level} · {getClassDisplayName(characterClass)}
+              {subclass ? ` (${getSubclassDisplayName(subclass)})` : ''}
             </span>
           </div>
 
@@ -387,6 +418,12 @@ export function EquipmentInventoryModal({
                 <span className="font-semibold text-amber-200">
                   {getClassDisplayName(characterClass)}
                 </span>
+                {subclass && (
+                  <span className="text-sky-300 font-semibold">
+                    {' '}
+                    · {getSubclassDisplayName(subclass)}
+                  </span>
+                )}
                 <span className="text-[#9e95b0]">
                   {' '}
                   · {wingStatusLabel}
@@ -559,6 +596,8 @@ export function EquipmentInventoryModal({
                     const item = entry.item;
                     const itemGems = getItemSocketedGems(item);
                     const itemTotalGemLv = getTotalGemLevel(item);
+                    const isBook = item.itemType === 'skill_book';
+                    const isLockedForClass = Boolean(getItemLockReason(item));
                     const isSelected =
                       selection?.kind === 'item' &&
                       selection.source === 'inventory' &&
@@ -583,8 +622,23 @@ export function EquipmentInventoryModal({
                         <ItemIcon
                           visualStyle={item.visualStyle}
                           slot={item.slot}
-                          className="w-9 h-9 sm:w-10 sm:h-10"
+                          className={`w-9 h-9 sm:w-10 sm:h-10 ${isLockedForClass ? 'opacity-60' : ''}`}
                         />
+                        {isBook && (
+                          <span className="absolute top-1 left-1 px-1 rounded bg-violet-600/90 border border-violet-300/60 text-[7px] font-bold text-white uppercase">
+                            Libro
+                          </span>
+                        )}
+                        {item.statPercentBonus && (
+                          <span className="absolute top-1 right-1 px-1 rounded bg-amber-400 text-[#14110b] text-[8px] font-mono-num font-extrabold shadow">
+                            +{item.statPercentBonus}%
+                          </span>
+                        )}
+                        {isLockedForClass && !isBook && !item.statPercentBonus && (
+                          <span className="absolute top-1 right-1 w-4 h-4 rounded-full bg-rose-950/90 border border-rose-400/70 flex items-center justify-center">
+                            <Lock className="w-2.5 h-2.5 text-rose-300" />
+                          </span>
+                        )}
                         {itemTotalGemLv > 0 && (
                           <span
                             className={`absolute top-1 right-1 px-1 rounded border text-[8px] font-mono-num tabular-nums font-bold shadow ${getCombinedGemBadgeClass(itemGems)}`}
@@ -614,7 +668,7 @@ export function EquipmentInventoryModal({
                           </span>
                         )}
                         <span className="text-[9px] font-semibold text-[#e6e0d4] truncate w-full text-center leading-tight mt-0.5">
-                          {item.name.split(' ')[0]}
+                          {isBook ? 'Habilidad' : item.name.split(' ')[0]}
                         </span>
                       </button>
                     );
@@ -681,6 +735,14 @@ export function EquipmentInventoryModal({
               const selGlow = isWeaponItem(selection.item)
                 ? getWeaponGlowProfile(selGems)
                 : null;
+              const selIsBook = selection.item.itemType === 'skill_book';
+              const selBookAlreadyLearned = Boolean(
+                selIsBook &&
+                  selection.item.teachesSkillId &&
+                  learnedSkillIds.includes(selection.item.teachesSkillId),
+              );
+              const selLockReason =
+                selection.source === 'inventory' ? getItemLockReason(selection.item) : null;
               return (
             <div className="rounded-xl bg-[#1d1a27] border border-[#3d354f] p-2.5 space-y-2.5">
               <div className="flex items-center gap-2.5">
@@ -702,10 +764,16 @@ export function EquipmentInventoryModal({
                       }`}
                     >
                       {RARITY_META[selection.item.rarity].label} ·{' '}
-                      {SLOT_SHORT_LABELS[selection.item.slot]}
+                      {selIsBook ? 'Libro' : SLOT_SHORT_LABELS[selection.item.slot]}
                     </span>
                   </div>
                   <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 mt-0.5 text-[11px] font-mono-num tabular-nums font-semibold text-amber-300">
+                    {selection.item.statPercentBonus ? (
+                      <span className="inline-flex items-center gap-1 text-amber-200 font-sans font-bold">
+                        <Crown className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                        +{selection.item.statPercentBonus}% a TODAS tus estadísticas (HP, SP, ATQ, DEF, VEL y Crít)
+                      </span>
+                    ) : null}
                     {selection.item.stats.hp ? <span>+{selection.item.stats.hp} HP</span> : null}
                     {selection.item.stats.sp ? <span>+{selection.item.stats.sp} SP</span> : null}
                     {selection.item.stats.atk ? <span>+{selection.item.stats.atk} ATQ</span> : null}
@@ -724,6 +792,12 @@ export function EquipmentInventoryModal({
                       </span>
                     )}
                   </div>
+                  {selLockReason && (
+                    <div className="mt-1 inline-flex items-center gap-1 text-[10px] font-semibold text-rose-300 bg-rose-950/60 border border-rose-500/40 px-2 py-0.5 rounded-md">
+                      <Lock className="w-3 h-3 shrink-0" />
+                      <span>{selLockReason}</span>
+                    </div>
+                  )}
                   {selGems.length > 0 && (
                     <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px]">
                       <span
@@ -773,7 +847,30 @@ export function EquipmentInventoryModal({
               </div>
 
               <div className="flex gap-2">
-                {selection.source === 'equipped' && selection.equippedSlot ? (
+                {selIsBook ? (
+                  <button
+                    type="button"
+                    disabled={selBookAlreadyLearned}
+                    onClick={() => {
+                      onLearnSkillBook(selection.item);
+                      setSelection(null);
+                    }}
+                    className={`w-full min-h-[44px] rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${
+                      selBookAlreadyLearned
+                        ? 'bg-emerald-950/60 border border-emerald-500/40 text-emerald-300 cursor-default'
+                        : selLockReason
+                          ? 'bg-rose-950/60 border border-rose-500/50 text-rose-200'
+                          : 'bg-gradient-to-r from-violet-500 to-fuchsia-500 hover:from-violet-400 hover:to-fuchsia-400 active:scale-[0.99] text-white shadow-lg'
+                    }`}
+                  >
+                    <BookOpen className="w-4 h-4" />
+                    <span>
+                      {selBookAlreadyLearned
+                        ? 'Habilidad ya aprendida'
+                        : selLockReason ?? 'Equipar Libro · Aprender Habilidad'}
+                    </span>
+                  </button>
+                ) : selection.source === 'equipped' && selection.equippedSlot ? (
                   <button
                     type="button"
                     onClick={() => {
@@ -784,7 +881,10 @@ export function EquipmentInventoryModal({
                   >
                     Quitar de {SLOT_SHORT_LABELS[selection.equippedSlot]}
                   </button>
-                ) : selection.item.allowedSlots && selection.item.allowedSlots.length > 1 ? (
+                ) : selection.item.allowedSlots &&
+                  selection.item.allowedSlots.length > 1 &&
+                  (selection.item.allowedSlots.includes('anillo1') ||
+                    subclass === 'caballero_dual') ? (
                   <>
                     {selection.item.allowedSlots.map((allowedSlot, idx) => (
                       <button
@@ -795,12 +895,14 @@ export function EquipmentInventoryModal({
                           setSelection(null);
                         }}
                         className={`flex-1 min-h-[44px] rounded-xl active:scale-[0.99] text-xs font-bold transition-all ${
-                          idx === 0
-                            ? 'bg-[#d99b38] hover:bg-[#e5aa47] text-[#14110b]'
-                            : 'bg-[#2a2538] hover:bg-[#363047] border border-amber-400/40 text-amber-200'
+                          selLockReason
+                            ? 'bg-rose-950/60 border border-rose-500/50 text-rose-200'
+                            : idx === 0
+                              ? 'bg-[#d99b38] hover:bg-[#e5aa47] text-[#14110b]'
+                              : 'bg-[#2a2538] hover:bg-[#363047] border border-amber-400/40 text-amber-200'
                         }`}
                       >
-                        Equipar {SLOT_SHORT_LABELS[allowedSlot]}
+                        {selLockReason ? selLockReason : `Equipar ${SLOT_SHORT_LABELS[allowedSlot]}`}
                       </button>
                     ))}
                   </>
@@ -811,9 +913,13 @@ export function EquipmentInventoryModal({
                       onEquipItem(selection.item);
                       setSelection(null);
                     }}
-                    className="w-full min-h-[44px] rounded-xl bg-[#d99b38] hover:bg-[#e5aa47] active:scale-[0.99] text-[#14110b] text-xs font-bold transition-all"
+                    className={`w-full min-h-[44px] rounded-xl active:scale-[0.99] text-xs font-bold transition-all ${
+                      selLockReason
+                        ? 'bg-rose-950/60 border border-rose-500/50 text-rose-200'
+                        : 'bg-[#d99b38] hover:bg-[#e5aa47] text-[#14110b]'
+                    }`}
                   >
-                    Equipar en {SLOT_SHORT_LABELS[selection.item.slot]}
+                    {selLockReason ? selLockReason : `Equipar ${selection.item.name}`}
                   </button>
                 )}
               </div>

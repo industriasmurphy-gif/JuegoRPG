@@ -221,16 +221,18 @@ export function isGemCompatibleWithItem(gemType: GemType, item: GameItem): boole
         item.visualStyle === 'gunner_rifle' ||
         item.visualStyle === 'shadow_dagger' ||
         item.visualStyle === 'steel_sword' ||
-        item.visualStyle === 'knight_greatsword'
+        item.visualStyle === 'knight_greatsword' ||
+        item.visualStyle === 'tank_greatsword'
       );
     case 'defensa':
-      // Chest, helmet, greaves, boots, and shields
+      // Chest, helmet, greaves, boots, shields, and heavy tank greatswords
       return (
         item.slot === 'pechera' ||
         item.slot === 'casco' ||
         item.slot === 'grebas' ||
         item.slot === 'botas' ||
-        isShield
+        isShield ||
+        item.visualStyle === 'tank_greatsword'
       );
     case 'vitalidad':
       // HP gems can be socketed into all weapons (bows, swords, staves, shields) and all armor

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { applyDefMitigation, getMonsterStatsForLevel, MAX_LEVEL } from '../data/leveling';
 import { AttackType } from '../types/game';
 import { CircleCollider, WorldPhysicsData } from './physics';
 import {
@@ -17,6 +18,7 @@ export interface BossHitResult {
   defeated: boolean;
   enteredPhase2: boolean;
   bossName: string;
+  bossLevel: number;
   hp: number;
   maxHp: number;
   phase: 1 | 2;
@@ -31,6 +33,7 @@ export interface BossUpdateResult {
 
 export interface BossStatusSnapshot {
   name: string;
+  bossLevel: number;
   hp: number;
   maxHp: number;
   alive: boolean;
@@ -46,7 +49,7 @@ export interface BossArenaController {
   group: THREE.Group;
   physics: WorldPhysicsData;
   returnPortal: DimensionalPortalController;
-  spawnOrResetBoss: (playerAtk: number) => void;
+  spawnOrResetBoss: () => void;
   getBossStatus: (px: number, pz: number) => BossStatusSnapshot;
   applyHit: (
     px: number,
@@ -88,7 +91,7 @@ interface BossOrb {
   life: number;
 }
 
-const BOSS_DISPLAY_NAME = 'Ignis, Coloso Abisal (Nv. 45)';
+const BOSS_BASE_NAME = 'Ignis, Coloso Abisal';
 
 export function createBossArena(maxAnisotropy: number): BossArenaController {
   const group = new THREE.Group();
@@ -799,13 +802,22 @@ export function createBossArena(maxAnisotropy: number): BossArenaController {
   // ============================================================================
   // 8. BOSS COMBAT STATE
   // ============================================================================
+  const BOSS_FIXED_LEVEL = 45;
   let bossX = 0;
   let bossZ = -4.5;
   let bossYaw = 0;
-  let bossHp = 15000;
-  let bossMaxHp = 15000;
+  const bossLevel = BOSS_FIXED_LEVEL;
+  const fixedBossStats = getMonsterStatsForLevel(bossLevel, 'boss');
+  const bossMaxHp = Math.round(fixedBossStats.hp * 2.2);
+  let bossHp = bossMaxHp;
+  const bossAtk = fixedBossStats.atk;
+  const bossDef = fixedBossStats.def;
   let bossAlive = true;
   let bossPhase: 1 | 2 = 1;
+  const getBossDisplayName = () =>
+    bossPhase === 2
+      ? `${BOSS_BASE_NAME} · FURIA (Nv. ${bossLevel})`
+      : `${BOSS_BASE_NAME} (Nv. ${bossLevel})`;
   let aiState: BossAiState = 'stalk';
   let aiTimer = 0;
   let attackCooldown = 1.6;
@@ -899,9 +911,8 @@ export function createBossArena(maxAnisotropy: number): BossArenaController {
     group,
     physics,
     returnPortal,
-    spawnOrResetBoss(playerAtk: number) {
-      // Generous raid-boss HP pool tuned for Lv. 45 gemmed weapons so players can benchmark full DPS!
-      bossMaxHp = Math.max(12000, Math.round(playerAtk * 72));
+    spawnOrResetBoss() {
+      // Fixed Lv. 45 Raid Boss matching the Boss Portal (Nv. 45) label with exact Lv. 45 parity stats!
       bossHp = bossMaxHp;
       bossAlive = true;
       bossPhase = 1;
@@ -936,7 +947,8 @@ export function createBossArena(maxAnisotropy: number): BossArenaController {
     },
     getBossStatus(px: number, pz: number): BossStatusSnapshot {
       return {
-        name: bossPhase === 2 ? 'Ignis, Coloso Abisal · FURIA' : BOSS_DISPLAY_NAME,
+        name: getBossDisplayName(),
+        bossLevel,
         hp: bossHp,
         maxHp: bossMaxHp,
         alive: bossAlive,
@@ -949,13 +961,14 @@ export function createBossArena(maxAnisotropy: number): BossArenaController {
       };
     },
     applyHit(px, pz, maxRange, damage, _attackType, isCrit): BossHitResult {
-      const bossName = bossPhase === 2 ? 'Ignis, Coloso Abisal · FURIA' : BOSS_DISPLAY_NAME;
+      const bossName = getBossDisplayName();
       if (!bossAlive) {
         return {
           hit: false,
           defeated: false,
           enteredPhase2: false,
           bossName,
+          bossLevel,
           hp: 0,
           maxHp: bossMaxHp,
           phase: bossPhase,
@@ -971,6 +984,7 @@ export function createBossArena(maxAnisotropy: number): BossArenaController {
           defeated: false,
           enteredPhase2: false,
           bossName,
+          bossLevel,
           hp: bossHp,
           maxHp: bossMaxHp,
           phase: bossPhase,
@@ -978,16 +992,17 @@ export function createBossArena(maxAnisotropy: number): BossArenaController {
         };
       }
 
+      const dealt = applyDefMitigation(damage, bossDef);
       const now = performance.now() / 1000;
       if (combatStartTime === null) {
         combatStartTime = now;
       }
       lastHitTime = now;
-      totalDamageDealt += damage;
+      totalDamageDealt += dealt;
       const combatElapsed = Math.max(0.6, lastHitTime - combatStartTime);
       currentDps = Math.round(totalDamageDealt / combatElapsed);
 
-      bossHp = Math.max(0, bossHp - damage);
+      bossHp = Math.max(0, bossHp - dealt);
       hitFlashTimer = 0.16;
       triggerHitSparks(isCrit);
 
@@ -1015,7 +1030,8 @@ export function createBossArena(maxAnisotropy: number): BossArenaController {
         hit: true,
         defeated,
         enteredPhase2,
-        bossName: bossPhase === 2 ? 'Ignis, Coloso Abisal · FURIA' : BOSS_DISPLAY_NAME,
+        bossName: getBossDisplayName(),
+        bossLevel,
         hp: bossHp,
         maxHp: bossMaxHp,
         phase: bossPhase,
@@ -1029,7 +1045,7 @@ export function createBossArena(maxAnisotropy: number): BossArenaController {
     update(dt, elapsed, playerX, playerY, playerZ, nearReturnPortal): BossUpdateResult {
       const result: BossUpdateResult = {
         playerDamageTaken: 0,
-        attackerName: BOSS_DISPLAY_NAME,
+        attackerName: getBossDisplayName(),
         attackKind: null,
       };
       if (!group.visible) return result;
@@ -1090,7 +1106,7 @@ export function createBossArena(maxAnisotropy: number): BossArenaController {
           playerY < 0.45
         ) {
           shockwaveHitSent = true;
-          result.playerDamageTaken += bossPhase === 2 ? 26 : 20;
+          result.playerDamageTaken += Math.round(bossAtk * (bossPhase === 2 ? 1.25 : 1.0));
           result.attackKind = 'shockwave';
         }
 
@@ -1114,7 +1130,7 @@ export function createBossArena(maxAnisotropy: number): BossArenaController {
         if (dOrb < 1.05 && playerY < 1.9) {
           orb.active = false;
           orb.mesh.visible = false;
-          result.playerDamageTaken += 18;
+          result.playerDamageTaken += Math.round(bossAtk * 0.85);
           result.attackKind = 'orb';
           continue;
         }
@@ -1206,7 +1222,7 @@ export function createBossArena(maxAnisotropy: number): BossArenaController {
 
         if (!strikeSent && dist <= 4.35) {
           strikeSent = true;
-          result.playerDamageTaken += bossPhase === 2 ? 28 : 22;
+          result.playerDamageTaken += Math.round(bossAtk * (bossPhase === 2 ? 1.3 : 1.05));
           result.attackKind = 'cleave';
         }
         if (aiTimer <= 0) {

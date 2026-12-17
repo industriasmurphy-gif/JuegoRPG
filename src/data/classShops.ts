@@ -52,7 +52,7 @@ export const CLASS_VENDOR_CATALOGS: Record<PlayableClassId, ClassVendorCatalog> 
           visualStyle: 'iron_helm',
           description: 'Yelmo templado de Caballero con cresta carmesí para combate cuerpo a cuerpo.',
           stats: { hp: 55, def: 22, atk: 12 },
-          requiredClass: 'sin_clase',
+          requiredClass: 'caballero',
         },
       },
       {
@@ -66,7 +66,7 @@ export const CLASS_VENDOR_CATALOGS: Record<PlayableClassId, ClassVendorCatalog> 
           visualStyle: 'steel_chest',
           description: 'Pechera reforzada de acero noble forjada para espadachines.',
           stats: { hp: 90, def: 30, atk: 16 },
-          requiredClass: 'sin_clase',
+          requiredClass: 'caballero',
         },
       },
       {
@@ -80,7 +80,7 @@ export const CLASS_VENDOR_CATALOGS: Record<PlayableClassId, ClassVendorCatalog> 
           visualStyle: 'leather_gloves',
           description: 'Guanteletes con refuerzo de nudillos que incrementan la fuerza de corte.',
           stats: { atk: 24, def: 12, vel: 6 },
-          requiredClass: 'sin_clase',
+          requiredClass: 'caballero',
         },
       },
       {
@@ -94,7 +94,7 @@ export const CLASS_VENDOR_CATALOGS: Record<PlayableClassId, ClassVendorCatalog> 
           visualStyle: 'iron_greaves',
           description: 'Placas articuladas para mantener postura firme al blandir mandobles.',
           stats: { hp: 55, def: 22 },
-          requiredClass: 'sin_clase',
+          requiredClass: 'caballero',
         },
       },
       {
@@ -108,7 +108,7 @@ export const CLASS_VENDOR_CATALOGS: Record<PlayableClassId, ClassVendorCatalog> 
           visualStyle: 'travel_boots',
           description: 'Botas de combate ágiles para acortar distancias rápidamente.',
           stats: { def: 14, vel: 18 },
-          requiredClass: 'sin_clase',
+          requiredClass: 'caballero',
         },
       },
       {
@@ -122,7 +122,7 @@ export const CLASS_VENDOR_CATALOGS: Record<PlayableClassId, ClassVendorCatalog> 
           visualStyle: 'crimson_necklace',
           description: 'Collar de rubí sagrado que amplifica ATQ y vitalidad. Brilla levemente con el color de sus gemas.',
           stats: { hp: 85, atk: 34, def: 12 },
-          requiredClass: 'sin_clase',
+          requiredClass: 'caballero',
         },
       },
       {
@@ -137,7 +137,7 @@ export const CLASS_VENDOR_CATALOGS: Record<PlayableClassId, ClassVendorCatalog> 
           visualStyle: 'crimson_ring',
           description: 'Manilla de muñeca equipable en Manilla 1 o Manilla 2. Potencia ATQ y VEL y brilla levemente con sus gemas.',
           stats: { atk: 26, vel: 10, hp: 35 },
-          requiredClass: 'sin_clase',
+          requiredClass: 'caballero',
         },
       },
     ],
@@ -155,7 +155,7 @@ export const CLASS_VENDOR_CATALOGS: Record<PlayableClassId, ClassVendorCatalog> 
           visualStyle: 'knight_greatsword',
           description: 'Mandoble de hoja gruesa con 3 gemas Nv.15 y rayos eléctricos.',
           stats: { atk: 46, hp: 40 },
-          requiredClass: 'sin_clase',
+          requiredClass: 'caballero',
           socketedGems: [
             { type: 'fuerza', level: 15 },
             { type: 'agilidad', level: 15 },
@@ -176,7 +176,7 @@ export const CLASS_VENDOR_CATALOGS: Record<PlayableClassId, ClassVendorCatalog> 
           visualStyle: 'steel_sword',
           description: 'Espada de una mano con hoja ancha reforzada, ideal para combate ágil o doble espada.',
           stats: { atk: 34, vel: 10 },
-          requiredClass: 'sin_clase',
+          requiredClass: 'caballero',
           socketedGems: [
             { type: 'fuerza', level: 15 },
             { type: 'agilidad', level: 15 },
@@ -197,7 +197,7 @@ export const CLASS_VENDOR_CATALOGS: Record<PlayableClassId, ClassVendorCatalog> 
           visualStyle: 'shadow_dagger',
           description: 'Daga veloz de mano secundaria o principal con ataque ultrarrápido.',
           stats: { atk: 28, vel: 18 },
-          requiredClass: 'sin_clase',
+          requiredClass: 'caballero',
           socketedGems: [
             { type: 'agilidad', level: 15 },
             { type: 'fuerza', level: 15 },
@@ -230,7 +230,7 @@ export const CLASS_VENDOR_CATALOGS: Record<PlayableClassId, ClassVendorCatalog> 
           visualStyle: 'iron_helm',
           description: 'Casco blindado de Tanque con máxima absorción de impactos.',
           stats: { hp: 95, def: 32 },
-          requiredClass: 'sin_clase',
+          requiredClass: 'tanque',
         },
       },
       {
@@ -244,7 +244,7 @@ export const CLASS_VENDOR_CATALOGS: Record<PlayableClassId, ClassVendorCatalog> 
           visualStyle: 'steel_chest',
           description: 'Armadura pesada impenetrable con núcleo defensivo azul.',
           stats: { hp: 140, def: 46 },
-          requiredClass: 'sin_clase',
+          requiredClass: 'tanque',
         },
       },
       {
@@ -258,7 +258,7 @@ export const CLASS_VENDOR_CATALOGS: Record<PlayableClassId, ClassVendorCatalog> 
           visualStyle: 'leather_gloves',
           description: 'Guanteletes reforzados para sujetar escudos torre sin retroceso.',
           stats: { hp: 50, def: 24, atk: 10 },
-          requiredClass: 'sin_clase',
+          requiredClass: 'tanque',
         },
       },
       {
@@ -272,7 +272,7 @@ export const CLASS_VENDOR_CATALOGS: Record<PlayableClassId, ClassVendorCatalog> 
           visualStyle: 'iron_greaves',
           description: 'Grebas pesadas con placas de rodilla de alta resistencia.',
           stats: { hp: 90, def: 34 },
-          requiredClass: 'sin_clase',
+          requiredClass: 'tanque',
         },
       },
       {
@@ -286,7 +286,7 @@ export const CLASS_VENDOR_CATALOGS: Record<PlayableClassId, ClassVendorCatalog> 
           visualStyle: 'travel_boots',
           description: 'Botas con suela de hierro que estabilizan cada embestida.',
           stats: { hp: 45, def: 24, vel: 10 },
-          requiredClass: 'sin_clase',
+          requiredClass: 'tanque',
         },
       },
       {
@@ -300,7 +300,7 @@ export const CLASS_VENDOR_CATALOGS: Record<PlayableClassId, ClassVendorCatalog> 
           visualStyle: 'guardian_necklace',
           description: 'Amuleto defensivo que dispara vida y defensa. Brilla levemente con el color de sus gemas.',
           stats: { hp: 145, def: 36, sp: 30 },
-          requiredClass: 'sin_clase',
+          requiredClass: 'tanque',
         },
       },
       {
@@ -315,7 +315,7 @@ export const CLASS_VENDOR_CATALOGS: Record<PlayableClassId, ClassVendorCatalog> 
           visualStyle: 'bastion_ring',
           description: 'Manilla de muñeca equipable en Manilla 1 o Manilla 2. Gran DEF y HP y brilla levemente con sus gemas.',
           stats: { hp: 80, def: 26 },
-          requiredClass: 'sin_clase',
+          requiredClass: 'tanque',
         },
       },
     ],
@@ -333,7 +333,7 @@ export const CLASS_VENDOR_CATALOGS: Record<PlayableClassId, ClassVendorCatalog> 
           visualStyle: 'tank_tower_shield',
           description: 'Gran escudo torre con pentagrama luminoso Nv.45 y rayos eléctricos.',
           stats: { def: 44, hp: 95, atk: 18 },
-          requiredClass: 'sin_clase',
+          requiredClass: 'tanque',
           socketedGems: [
             { type: 'defensa', level: 15 },
             { type: 'vitalidad', level: 15 },
@@ -354,7 +354,7 @@ export const CLASS_VENDOR_CATALOGS: Record<PlayableClassId, ClassVendorCatalog> 
           visualStyle: 'oak_shield',
           description: 'Escudo redondo con pentagrama brillante para combos de espada + escudo.',
           stats: { def: 32, hp: 60, atk: 14 },
-          requiredClass: 'sin_clase',
+          requiredClass: 'tanque',
           socketedGems: [
             { type: 'defensa', level: 15 },
             { type: 'vitalidad', level: 15 },
@@ -363,24 +363,42 @@ export const CLASS_VENDOR_CATALOGS: Record<PlayableClassId, ClassVendorCatalog> 
         },
       },
       {
-        offerId: 'tan_espada_centinela',
-        price: 1000,
-        animHint: 'Animación: Tajo Equilibrado de Centinela (Ideal con Escudo)',
+        offerId: 'tan_gran_espada_45',
+        price: 1750,
+        animHint: 'Gran Espada de Tanque · Requiere subclase Titán de la Espada (Valerius)',
         item: {
           id: 'shop_tan_espada_centinela',
-          name: 'Espada del Centinela (Nv.45)',
+          name: 'Gran Espada del Bastión (Nv.45)',
+          slot: 'arma1',
+          allowedSlots: ['arma1', 'arma2'],
+          rarity: 'mitico',
+          visualStyle: 'tank_greatsword',
+          description:
+            'Gran espada pesada de Tanque, amplia e imponente, forjada con runas celestes. Requiere la subclase Titán de la Espada para empuñarla junto a tu escudo.',
+          stats: { atk: 44, def: 20, hp: 65 },
+          requiredClass: 'tanque',
+          socketedGems: [
+            { type: 'fuerza', level: 15 },
+            { type: 'defensa', level: 15 },
+            { type: 'vitalidad', level: 15 },
+          ],
+        },
+      },
+      {
+        offerId: 'tan_gran_espada_base',
+        price: 1050,
+        animHint: 'Gran Espada Pesada (3 Ranuras Libres) · Requiere subclase Titán de la Espada',
+        item: {
+          id: 'shop_tan_gran_espada_base',
+          name: 'Gran Espada Colosal de Acero',
           slot: 'arma1',
           allowedSlots: ['arma1', 'arma2'],
           rarity: 'epico',
-          visualStyle: 'steel_sword',
-          description: 'Espada ancha de una mano diseñada para usarse junto al escudo torre.',
-          stats: { atk: 30, def: 16, hp: 40 },
-          requiredClass: 'sin_clase',
-          socketedGems: [
-            { type: 'fuerza', level: 15 },
-            { type: 'agilidad', level: 15 },
-            { type: 'vitalidad', level: 15 },
-          ],
+          visualStyle: 'tank_greatsword',
+          description:
+            'Espada de gran tamaño exclusiva de Tanque sin gemas, lista para engarzar y combinar con tu escudo torre.',
+          stats: { atk: 34, def: 14, hp: 45 },
+          requiredClass: 'tanque',
         },
       },
     ],
@@ -408,7 +426,7 @@ export const CLASS_VENDOR_CATALOGS: Record<PlayableClassId, ClassVendorCatalog> 
           visualStyle: 'black_skull_hood',
           description: 'Capucha gótica oscura con calavera tallada que potencia el poder arcano.',
           stats: { sp: 85, atk: 24, def: 16, hp: 50 },
-          requiredClass: 'sin_clase',
+          requiredClass: 'mago',
         },
       },
       {
@@ -422,7 +440,7 @@ export const CLASS_VENDOR_CATALOGS: Record<PlayableClassId, ClassVendorCatalog> 
           visualStyle: 'steel_chest',
           description: 'Armadura ligera con runas de canalización de maná.',
           stats: { sp: 95, hp: 65, def: 20, atk: 18 },
-          requiredClass: 'sin_clase',
+          requiredClass: 'mago',
         },
       },
       {
@@ -436,7 +454,7 @@ export const CLASS_VENDOR_CATALOGS: Record<PlayableClassId, ClassVendorCatalog> 
           visualStyle: 'leather_gloves',
           description: 'Mejoran la precisión y potencia al canalizar el báculo.',
           stats: { sp: 50, atk: 22, vel: 10 },
-          requiredClass: 'sin_clase',
+          requiredClass: 'mago',
         },
       },
       {
@@ -450,7 +468,7 @@ export const CLASS_VENDOR_CATALOGS: Record<PlayableClassId, ClassVendorCatalog> 
           visualStyle: 'iron_greaves',
           description: 'Protección ligera encantada para hechiceros en movimiento.',
           stats: { sp: 55, hp: 45, def: 16 },
-          requiredClass: 'sin_clase',
+          requiredClass: 'mago',
         },
       },
       {
@@ -464,7 +482,7 @@ export const CLASS_VENDOR_CATALOGS: Record<PlayableClassId, ClassVendorCatalog> 
           visualStyle: 'travel_boots',
           description: 'Botas silenciosas con bono de agilidad y espíritu.',
           stats: { sp: 40, def: 12, vel: 20 },
-          requiredClass: 'sin_clase',
+          requiredClass: 'mago',
         },
       },
       {
@@ -478,7 +496,7 @@ export const CLASS_VENDOR_CATALOGS: Record<PlayableClassId, ClassVendorCatalog> 
           visualStyle: 'arcane_necklace',
           description: 'Pendiente arcano que dispara SP y daño mágico. Brilla levemente con el color de sus gemas.',
           stats: { sp: 130, atk: 32, hp: 50 },
-          requiredClass: 'sin_clase',
+          requiredClass: 'mago',
         },
       },
       {
@@ -493,7 +511,7 @@ export const CLASS_VENDOR_CATALOGS: Record<PlayableClassId, ClassVendorCatalog> 
           visualStyle: 'arcane_ring',
           description: 'Manilla de muñeca equipable en Manilla 1 o Manilla 2. Gran SP y ATQ y brilla levemente con sus gemas.',
           stats: { sp: 75, atk: 24 },
-          requiredClass: 'sin_clase',
+          requiredClass: 'mago',
         },
       },
     ],
@@ -511,7 +529,7 @@ export const CLASS_VENDOR_CATALOGS: Record<PlayableClassId, ClassVendorCatalog> 
           visualStyle: 'mage_staff',
           description: 'Báculo alto sostenido por el centro con 3 gemas Nv.15 y rayos arcanos.',
           stats: { atk: 40, sp: 115 },
-          requiredClass: 'sin_clase',
+          requiredClass: 'mago',
           socketedGems: [
             { type: 'fuerza', level: 15 },
             { type: 'espiritu', level: 15 },
@@ -532,7 +550,7 @@ export const CLASS_VENDOR_CATALOGS: Record<PlayableClassId, ClassVendorCatalog> 
           visualStyle: 'mage_staff',
           description: 'Báculo clásico sin gemas para probar el agarre central y engarzar a tu gusto.',
           stats: { atk: 30, sp: 80 },
-          requiredClass: 'sin_clase',
+          requiredClass: 'mago',
         },
       },
       {
@@ -548,7 +566,7 @@ export const CLASS_VENDOR_CATALOGS: Record<PlayableClassId, ClassVendorCatalog> 
           visualStyle: 'shadow_dagger',
           description: 'Daga mística para combinar con el báculo en la mano secundaria.',
           stats: { atk: 26, sp: 55, vel: 14 },
-          requiredClass: 'sin_clase',
+          requiredClass: 'mago',
           socketedGems: [
             { type: 'fuerza', level: 15 },
             { type: 'agilidad', level: 15 },
@@ -581,7 +599,7 @@ export const CLASS_VENDOR_CATALOGS: Record<PlayableClassId, ClassVendorCatalog> 
           visualStyle: 'purple_speed_cap',
           description: 'Gorra aerodinámica que dispara tu velocidad de desplazamiento.',
           stats: { vel: 42, atk: 12 },
-          requiredClass: 'sin_clase',
+          requiredClass: 'arquero',
         },
       },
       {
@@ -595,7 +613,7 @@ export const CLASS_VENDOR_CATALOGS: Record<PlayableClassId, ClassVendorCatalog> 
           visualStyle: 'steel_chest',
           description: 'Pechera estilizada sin peso muerto para disparar en movimiento.',
           stats: { hp: 70, def: 20, vel: 22, atk: 16 },
-          requiredClass: 'sin_clase',
+          requiredClass: 'arquero',
         },
       },
       {
@@ -609,7 +627,7 @@ export const CLASS_VENDOR_CATALOGS: Record<PlayableClassId, ClassVendorCatalog> 
           visualStyle: 'leather_gloves',
           description: 'Protegen los dedos al tensar arcos de gran potencia.',
           stats: { atk: 24, vel: 18 },
-          requiredClass: 'sin_clase',
+          requiredClass: 'arquero',
         },
       },
       {
@@ -623,7 +641,7 @@ export const CLASS_VENDOR_CATALOGS: Record<PlayableClassId, ClassVendorCatalog> 
           visualStyle: 'iron_greaves',
           description: 'Grebas flexibles para carreras largas y saltos precisos.',
           stats: { hp: 50, def: 16, vel: 16 },
-          requiredClass: 'sin_clase',
+          requiredClass: 'arquero',
         },
       },
       {
@@ -637,7 +655,7 @@ export const CLASS_VENDOR_CATALOGS: Record<PlayableClassId, ClassVendorCatalog> 
           visualStyle: 'travel_boots',
           description: 'Botas ligeras con gran bono de agilidad y velocidad.',
           stats: { def: 12, vel: 32 },
-          requiredClass: 'sin_clase',
+          requiredClass: 'arquero',
         },
       },
       {
@@ -651,7 +669,7 @@ export const CLASS_VENDOR_CATALOGS: Record<PlayableClassId, ClassVendorCatalog> 
           visualStyle: 'wind_necklace',
           description: 'Talismán de esmeralda que dispara VEL y ATQ a distancia. Brilla levemente con sus gemas.',
           stats: { vel: 36, atk: 28, hp: 55 },
-          requiredClass: 'sin_clase',
+          requiredClass: 'arquero',
         },
       },
       {
@@ -666,7 +684,7 @@ export const CLASS_VENDOR_CATALOGS: Record<PlayableClassId, ClassVendorCatalog> 
           visualStyle: 'wind_ring',
           description: 'Manilla de muñeca equipable en Manilla 1 o Manilla 2. Gran VEL y ATQ y brilla levemente con sus gemas.',
           stats: { vel: 24, atk: 20 },
-          requiredClass: 'sin_clase',
+          requiredClass: 'arquero',
         },
       },
     ],
@@ -685,7 +703,7 @@ export const CLASS_VENDOR_CATALOGS: Record<PlayableClassId, ClassVendorCatalog> 
           description:
             'Arco recurvado con 4 gemas Nv.15 incluyendo Gema de Crítico (%) sin tope de 100% y flechas con rayos.',
           stats: { atk: 38, vel: 24, critPct: 35 },
-          requiredClass: 'sin_clase',
+          requiredClass: 'arquero',
           socketedGems: [
             { type: 'agilidad', level: 15 },
             { type: 'fuerza', level: 15 },
@@ -708,7 +726,7 @@ export const CLASS_VENDOR_CATALOGS: Record<PlayableClassId, ClassVendorCatalog> 
           description:
             'Arco especializado con Gema de Crítico (%) Nv.15 y Agilidad Nv.15 que supera el 100% para activar Super-Críticos.',
           stats: { atk: 32, vel: 20, critPct: 45 },
-          requiredClass: 'sin_clase',
+          requiredClass: 'arquero',
           socketedGems: [
             { type: 'critico', level: 15 },
             { type: 'agilidad', level: 15 },
@@ -728,7 +746,7 @@ export const CLASS_VENDOR_CATALOGS: Record<PlayableClassId, ClassVendorCatalog> 
           visualStyle: 'shadow_dagger',
           description: 'Daga de emergencia para duelos veloces a corta distancia.',
           stats: { atk: 28, vel: 22 },
-          requiredClass: 'sin_clase',
+          requiredClass: 'arquero',
           socketedGems: [
             { type: 'agilidad', level: 15 },
             { type: 'fuerza', level: 15 },
@@ -761,7 +779,7 @@ export const CLASS_VENDOR_CATALOGS: Record<PlayableClassId, ClassVendorCatalog> 
           visualStyle: 'iron_helm',
           description: 'Casco táctico reforzado contra el retroceso de pólvora rúnica.',
           stats: { hp: 60, def: 22, atk: 16 },
-          requiredClass: 'sin_clase',
+          requiredClass: 'armero',
         },
       },
       {
@@ -775,7 +793,7 @@ export const CLASS_VENDOR_CATALOGS: Record<PlayableClassId, ClassVendorCatalog> 
           visualStyle: 'steel_chest',
           description: 'Pechera ignífuga con placas de latón rúnico.',
           stats: { hp: 85, def: 28, atk: 20 },
-          requiredClass: 'sin_clase',
+          requiredClass: 'armero',
         },
       },
       {
@@ -789,7 +807,7 @@ export const CLASS_VENDOR_CATALOGS: Record<PlayableClassId, ClassVendorCatalog> 
           visualStyle: 'leather_gloves',
           description: 'Aumentan la cadencia y estabilidad de disparo con 1 y 2 manos.',
           stats: { atk: 26, vel: 16, def: 10 },
-          requiredClass: 'sin_clase',
+          requiredClass: 'armero',
         },
       },
       {
@@ -803,7 +821,7 @@ export const CLASS_VENDOR_CATALOGS: Record<PlayableClassId, ClassVendorCatalog> 
           visualStyle: 'iron_greaves',
           description: 'Grebas reforzadas con arnés de cintura para desenfundar al instante.',
           stats: { hp: 55, def: 20, vel: 12 },
-          requiredClass: 'sin_clase',
+          requiredClass: 'armero',
         },
       },
       {
@@ -817,7 +835,7 @@ export const CLASS_VENDOR_CATALOGS: Record<PlayableClassId, ClassVendorCatalog> 
           visualStyle: 'travel_boots',
           description: 'Botas con espuelas metálicas para mantener equilibrio al disparar.',
           stats: { def: 16, vel: 22 },
-          requiredClass: 'sin_clase',
+          requiredClass: 'armero',
         },
       },
       {
@@ -831,7 +849,7 @@ export const CLASS_VENDOR_CATALOGS: Record<PlayableClassId, ClassVendorCatalog> 
           visualStyle: 'gunner_necklace',
           description: 'Reliquia dorada que potencia cada proyectil rúnico. Brilla levemente con el color de sus gemas.',
           stats: { atk: 34, vel: 20, def: 16, hp: 60 },
-          requiredClass: 'sin_clase',
+          requiredClass: 'armero',
         },
       },
       {
@@ -846,7 +864,7 @@ export const CLASS_VENDOR_CATALOGS: Record<PlayableClassId, ClassVendorCatalog> 
           visualStyle: 'runic_ring',
           description: 'Manilla de muñeca equipable en Manilla 1 o Manilla 2. Potencia ATQ y VEL y brilla levemente con sus gemas.',
           stats: { atk: 24, vel: 16, def: 10 },
-          requiredClass: 'sin_clase',
+          requiredClass: 'armero',
         },
       },
     ],
@@ -865,7 +883,7 @@ export const CLASS_VENDOR_CATALOGS: Record<PlayableClassId, ClassVendorCatalog> 
           description:
             'Pistola-rifle con 4 gemas Nv.15 incluyendo Gema de Velocidad de Movimiento (+75% correr) y balas con rayos.',
           stats: { atk: 42, vel: 18, def: 12, moveSpeed: 25 },
-          requiredClass: 'sin_clase',
+          requiredClass: 'armero',
           socketedGems: [
             { type: 'fuerza', level: 15 },
             { type: 'agilidad', level: 15 },
@@ -888,7 +906,7 @@ export const CLASS_VENDOR_CATALOGS: Record<PlayableClassId, ClassVendorCatalog> 
           description:
             'Equipada con Gema de Velocidad de Movimiento Nv.15 y Gema de Crítico (%) Nv.15 sin límite.',
           stats: { atk: 34, vel: 16, moveSpeed: 30, critPct: 35 },
-          requiredClass: 'sin_clase',
+          requiredClass: 'armero',
           socketedGems: [
             { type: 'velocidad_movimiento', level: 15 },
             { type: 'critico', level: 15 },
@@ -908,7 +926,7 @@ export const CLASS_VENDOR_CATALOGS: Record<PlayableClassId, ClassVendorCatalog> 
           visualStyle: 'gunner_rifle',
           description: 'Versión limpia con 4 ranuras libres para engarzar Velocidad de Movimiento y Crítico a tu gusto.',
           stats: { atk: 32, vel: 14, def: 8, moveSpeed: 15 },
-          requiredClass: 'sin_clase',
+          requiredClass: 'armero',
         },
       },
       {
@@ -924,7 +942,7 @@ export const CLASS_VENDOR_CATALOGS: Record<PlayableClassId, ClassVendorCatalog> 
           visualStyle: 'shadow_dagger',
           description: 'Arma corta de respaldo con ataques veloces cuerpo a cuerpo.',
           stats: { atk: 28, vel: 20 },
-          requiredClass: 'sin_clase',
+          requiredClass: 'armero',
           socketedGems: [
             { type: 'fuerza', level: 15 },
             { type: 'agilidad', level: 15 },

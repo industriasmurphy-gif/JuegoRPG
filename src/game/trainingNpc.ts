@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { applyDefMitigation, getMonsterStatsForLevel } from '../data/leveling';
 import { AttackType } from '../types/game';
 import {
   createArmorPlateTexture,
@@ -9,25 +10,27 @@ import {
 export interface TrainingNpcController {
   group: THREE.Group;
   position: { x: number; z: number };
+  setLevel: (level: number) => void;
+  getLevel: () => number;
   applyHit: (
     damage: number,
     attackerX: number,
     attackerZ: number,
     attackType: AttackType,
     isCrit: boolean,
-  ) => { hp: number; maxHp: number; defeated: boolean };
+  ) => { hp: number; maxHp: number; defeated: boolean; level: number };
   update: (dt: number, elapsed: number, playerX: number, playerZ: number) => void;
   getStatus: () => {
     name: string;
     hp: number;
     maxHp: number;
     isRespawning: boolean;
+    level: number;
   };
   dispose: () => void;
 }
 
 const NPC_NAME = 'Guardián de Práctica';
-const MAX_HP = 500;
 
 export function createTrainingNpc(
   pos: { x: number; z: number },
@@ -314,6 +317,14 @@ export function createTrainingNpc(
   barTex.colorSpace = THREE.SRGBColorSpace;
   disposables.push(barTex);
 
+  // Runtime character-level parity stats (always mirrors player level!)
+  let npcLevel = 1;
+  const initStats = getMonsterStatsForLevel(npcLevel, 'training');
+  let maxHp = initStats.hp;
+  let npcDef = initStats.def;
+  let hp = maxHp;
+  let respawnTimer = 0;
+
   const drawNameplate = (hpVal: number, respawning: boolean) => {
     barCtx.clearRect(0, 0, 256, 64);
 
@@ -326,18 +337,22 @@ export function createTrainingNpc(
     barCtx.lineWidth = 2;
     barCtx.stroke();
 
-    // Name text
+    // Name text with level
     barCtx.fillStyle = '#fef3c7';
-    barCtx.font = 'bold 16px sans-serif';
+    barCtx.font = 'bold 14px sans-serif';
     barCtx.textAlign = 'center';
-    barCtx.fillText(respawning ? 'Regenerando Guardián...' : NPC_NAME, 128, 26);
+    barCtx.fillText(
+      respawning ? 'Regenerando Guardián...' : `${NPC_NAME} (Nv.${npcLevel})`,
+      128,
+      26,
+    );
 
     // HP bar background
     barCtx.fillStyle = '#1e293b';
     barCtx.fillRect(28, 35, 200, 12);
 
     // HP fill
-    const ratio = Math.max(0, Math.min(1, hpVal / MAX_HP));
+    const ratio = Math.max(0, Math.min(1, hpVal / Math.max(1, maxHp)));
     const fillGrad = barCtx.createLinearGradient(28, 0, 228, 0);
     fillGrad.addColorStop(0, '#dc2626');
     fillGrad.addColorStop(1, '#fb7185');
@@ -351,7 +366,7 @@ export function createTrainingNpc(
     barTex.needsUpdate = true;
   };
 
-  drawNameplate(MAX_HP, false);
+  drawNameplate(maxHp, false);
 
   const barSpriteMat = new THREE.SpriteMaterial({
     map: barTex,
@@ -364,9 +379,6 @@ export function createTrainingNpc(
   group.add(barSprite);
   disposables.push(barSpriteMat);
 
-  // Runtime state
-  let hp = MAX_HP;
-  let respawnTimer = 0;
   let hitFlashTimer = 0;
   let shockTimer = 0;
   let sparkTimer = 0;
@@ -386,12 +398,29 @@ export function createTrainingNpc(
   return {
     group,
     position: { x: pos.x, z: pos.z },
+    setLevel(nextLevel: number) {
+      const clamped = Math.max(1, Math.min(50, Math.floor(nextLevel)));
+      if (clamped === npcLevel) return;
+      const ratio = maxHp > 0 ? hp / maxHp : 1;
+      npcLevel = clamped;
+      const nextStats = getMonsterStatsForLevel(npcLevel, 'training');
+      maxHp = nextStats.hp;
+      npcDef = nextStats.def;
+      if (respawnTimer <= 0) {
+        hp = Math.max(1, Math.round(maxHp * ratio));
+      }
+      drawNameplate(hp, respawnTimer > 0);
+    },
+    getLevel() {
+      return npcLevel;
+    },
     applyHit(damage, attackerX, attackerZ, attackType, isCrit) {
       if (respawnTimer > 0) {
-        return { hp: 0, maxHp: MAX_HP, defeated: false };
+        return { hp: 0, maxHp, defeated: false, level: npcLevel };
       }
 
-      hp = Math.max(0, hp - damage);
+      const dealt = applyDefMitigation(damage, npcDef);
+      hp = Math.max(0, hp - dealt);
       const defeated = hp <= 0;
       if (defeated) {
         respawnTimer = 2.2;
@@ -442,7 +471,7 @@ export function createTrainingNpc(
       }
       attr.needsUpdate = true;
 
-      return { hp, maxHp: MAX_HP, defeated };
+      return { hp, maxHp, defeated, level: npcLevel };
     },
     update(dt, elapsed, playerX, playerZ) {
       // Respawn countdown & regeneration
@@ -450,7 +479,7 @@ export function createTrainingNpc(
         respawnTimer -= dt;
         if (respawnTimer <= 0) {
           respawnTimer = 0;
-          hp = MAX_HP;
+          hp = maxHp;
           drawNameplate(hp, false);
           hitFlashTimer = 0.24;
           flashableMaterials.forEach((m) => m.emissive.setHex(0x5ff5d8));
@@ -543,10 +572,11 @@ export function createTrainingNpc(
     },
     getStatus() {
       return {
-        name: NPC_NAME,
+        name: `${NPC_NAME} (Nv.${npcLevel})`,
         hp,
-        maxHp: MAX_HP,
+        maxHp,
         isRespawning: respawnTimer > 0,
+        level: npcLevel,
       };
     },
     dispose() {

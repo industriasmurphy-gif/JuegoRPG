@@ -1,14 +1,16 @@
 import * as THREE from 'three';
 import { getItemSocketedGems, getWeaponGlowProfile } from '../data/gems';
 import { getReencarnacionTier, hasWingEffect } from '../data/items';
-import { AttackType, EquippedGear, GameItem, SocketedGem } from '../types/game';
+import { ActiveSkillCast, AttackType, EquippedGear, GameItem, SocketedGem } from '../types/game';
 import {
   createAngelWingTexture,
   createAnimeFaceTexture,
   createArmorPlateTexture,
   createBatWingTexture,
+  createCarbonHexTexture,
   createContactShadowTexture,
   createDarkHoodClothTexture,
+  createFuturisticArmorTexture,
   createHairTexture,
   createHaloGlowTexture,
   createLeatherGearTexture,
@@ -37,7 +39,12 @@ export interface CharacterController {
   projectilesRoot: THREE.Group;
   applyEquipment: (gear: EquippedGear) => void;
   triggerAttack: (type: AttackType) => boolean;
+  triggerSkill: (
+    cast: ActiveSkillCast,
+    targetPos?: { x: number; y: number; z: number },
+  ) => boolean;
   consumePendingHit: () => PendingAttackHit | null;
+  consumePendingSkillHit: () => ActiveSkillCast | null;
   spawnArrowProjectile: (targetX: number, targetY: number, targetZ: number) => void;
   spawnBulletProjectile: (targetX: number, targetY: number, targetZ: number) => void;
   isLastRifleShotOneHanded: () => boolean;
@@ -56,6 +63,8 @@ export interface CharacterController {
       isLevitating: boolean;
       haloCrimson?: boolean;
       speedMultiplier?: number;
+      critBuffActive?: boolean;
+      inCombatDanger?: boolean;
     },
   ) => void;
   dispose: () => void;
@@ -317,7 +326,7 @@ class SeamlessSkinnedBodyBuilder {
   }
 }
 
-interface WingTierSpec {
+export interface WingTierSpec {
   w: number;
   h: number;
   y: number;
@@ -326,7 +335,7 @@ interface WingTierSpec {
   ry: number;
 }
 
-interface ArticulatedWingRig {
+export interface ArticulatedWingRig {
   holder: THREE.Group;
   b0: THREE.Bone;
   b1: THREE.Bone;
@@ -374,7 +383,7 @@ function addWingBoneStrut(
   }
 }
 
-function createArticulatedWingRig(
+export function createArticulatedWingRig(
   tier: WingTierSpec,
   isLeft: boolean,
   wingMat: THREE.Material,
@@ -508,20 +517,78 @@ function createSculptedFemaleTorsoArmorGeometry(): THREE.LatheGeometry {
     new THREE.Vector2(0.0, 0.0),
     new THREE.Vector2(0.132, 0.02),
     new THREE.Vector2(0.124, 0.11),
-    new THREE.Vector2(0.174, 0.25),
-    new THREE.Vector2(0.186, 0.34),
-    new THREE.Vector2(0.132, 0.42),
-    new THREE.Vector2(0.08, 0.44),
+    new THREE.Vector2(0.172, 0.25),
+    new THREE.Vector2(0.184, 0.34),
+    new THREE.Vector2(0.134, 0.42),
+    new THREE.Vector2(0.082, 0.44),
     new THREE.Vector2(0.0, 0.44),
   ];
-  const geo = new THREE.LatheGeometry(pts, 22);
+  const geo = new THREE.LatheGeometry(pts, 28);
   geo.scale(1.06, 1.0, 0.84);
+
+  // Sculpt a unified, smooth, flat-angled feminine upper chest contour (zero separate spheres!)
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    let z = pos.getZ(i);
+
+    if (z > 0.02 && y > 0.16 && y < 0.41) {
+      const yT = (y - 0.16) / 0.25;
+      const verticalCurve = Math.sin(yT * Math.PI);
+      const frontMask = Math.max(0, 1 - Math.abs(x) / 0.175);
+      // Unified gentle flat-angled feminine chest plane (slight subtle contour, no spheres)
+      const unifiedBust = Math.pow(verticalCurve, 0.85) * Math.pow(frontMask, 0.65) * 0.028;
+      z += unifiedBust;
+    }
+    pos.setXYZ(i, x, y, z);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function createFuturisticTorsoPlateGeometry(): THREE.BufferGeometry {
+  const pts = [
+    new THREE.Vector2(0.0, 0.12),
+    new THREE.Vector2(0.134, 0.14),
+    new THREE.Vector2(0.158, 0.21),
+    new THREE.Vector2(0.186, 0.305),
+    new THREE.Vector2(0.188, 0.365),
+    new THREE.Vector2(0.138, 0.425),
+    new THREE.Vector2(0.092, 0.44),
+    new THREE.Vector2(0.0, 0.44),
+  ];
+  const geo = new THREE.LatheGeometry(pts, 28);
+  geo.scale(1.07, 1.0, 0.86);
+
+  // Reference-inspired sleek, flat-angled unified feminine tactical chestplate (no protruding spheres)
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    let z = pos.getZ(i);
+
+    if (z > 0.03 && y > 0.18 && y < 0.41) {
+      const yNorm = (y - 0.18) / 0.23;
+      const shelf = Math.sin(Math.pow(yNorm, 0.82) * Math.PI);
+      const widthMask = Math.max(0, 1 - Math.pow(Math.abs(x) / 0.185, 1.6));
+      // Sleek angled armor plane peaking cleanly across upper chest
+      z += shelf * widthMask * 0.024;
+    }
+    // Slight angular dorsal back armor facet
+    if (z < -0.04 && y > 0.2 && y < 0.4) {
+      const backBell = Math.sin(((y - 0.2) / 0.2) * Math.PI);
+      const backCenter = Math.max(0, 1 - Math.abs(x) / 0.14);
+      z -= backBell * backCenter * 0.016;
+    }
+    pos.setXYZ(i, x, y, z);
+  }
   geo.computeVertexNormals();
   return geo;
 }
 
 function createSculptedFemaleHeadGeometry(): THREE.BufferGeometry {
-  const geo = new THREE.SphereGeometry(0.19, 28, 22);
+  const geo = new THREE.SphereGeometry(0.194, 30, 24);
   geo.rotateY(-Math.PI / 2);
   const pos = geo.attributes.position;
 
@@ -531,20 +598,28 @@ function createSculptedFemaleHeadGeometry(): THREE.BufferGeometry {
     let z = pos.getZ(i);
 
     if (y < 0) {
-      const t = Math.min(1, -y / 0.19);
-      const jawTaper = 1 - Math.pow(t, 1.38) * 0.3;
-      x *= jawTaper;
+      const t = Math.min(1, -y / 0.194);
+      // Soft, youthful rounded jawline (gentle 13% taper instead of gaunt 30% pinch)
+      const jawTaper = 1 - Math.pow(t, 1.75) * 0.13;
+      // Subtle healthy cheek fullness on mid-lower cheeks
+      const cheekBell = Math.sin(Math.min(1, t * 1.45) * Math.PI);
+      const cheekSide = Math.min(1, Math.abs(x) / 0.11);
+      x *= jawTaper * (1 + cheekBell * cheekSide * 0.038);
+
       if (z > 0) {
-        z *= 1 - t * 0.09;
-        const centerWeight = Math.max(0, 1 - Math.abs(x) / 0.095);
-        z += Math.sin(t * Math.PI * 0.72) * 0.019 * centerWeight;
-        y -= Math.pow(t, 1.55) * 0.015 * centerWeight;
+        z *= 1 - t * 0.045;
+        // Soft natural front cheeks & gently rounded chin (not pointy or gaunt)
+        z += cheekBell * cheekSide * 0.01;
+        const centerWeight = Math.max(0, 1 - Math.abs(x) / 0.105);
+        z += Math.sin(t * Math.PI * 0.78) * 0.009 * centerWeight;
+        y -= Math.pow(t, 1.8) * 0.005 * centerWeight;
       } else {
-        z *= 1 - t * 0.17;
+        z *= 1 - t * 0.12;
       }
     } else {
-      x *= 0.96;
-      y *= 1.03;
+      // Natural balanced oval cranium (fuller width, not vertically stretched)
+      x *= 1.015;
+      y *= 0.965;
     }
 
     pos.setXYZ(i, x, y, z);
@@ -1421,72 +1496,133 @@ function createWeaponMesh(
     return mat;
   };
 
-  if (style === 'steel_sword' || style === 'knight_greatsword') {
-    const isGreat = style === 'knight_greatsword';
+  if (style === 'steel_sword' || style === 'knight_greatsword' || style === 'tank_greatsword') {
+    const isTankGreat = style === 'tank_greatsword';
+    const isGreat = style === 'knight_greatsword' || isTankGreat;
+    const gripLen = isTankGreat ? 0.33 : isGreat ? 0.27 : 0.2;
     const grip = new THREE.Mesh(
-      trackGeo(new THREE.CylinderGeometry(0.022, 0.026, isGreat ? 0.27 : 0.2, 8)),
-      woodMat,
+      trackGeo(new THREE.CylinderGeometry(isTankGreat ? 0.028 : 0.022, isTankGreat ? 0.032 : 0.026, gripLen, 8)),
+      isTankGreat ? darkMat : woodMat,
     );
     g.add(grip);
     const pommel = new THREE.Mesh(
-      trackGeo(new THREE.OctahedronGeometry(isGreat ? 0.046 : 0.036, 0)),
+      trackGeo(new THREE.OctahedronGeometry(isTankGreat ? 0.058 : isGreat ? 0.046 : 0.036, 0)),
       goldMat,
     );
-    pommel.position.y = isGreat ? -0.145 : -0.11;
+    pommel.position.y = -(gripLen * 0.5 + 0.015);
     g.add(pommel);
+    const guardY = gripLen * 0.5;
     const guard = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(isGreat ? 0.36 : 0.26, isGreat ? 0.054 : 0.048, isGreat ? 0.072 : 0.062)),
+      trackGeo(
+        new THREE.BoxGeometry(
+          isTankGreat ? 0.088 : isGreat ? 0.072 : 0.062,
+          isTankGreat ? 0.068 : isGreat ? 0.054 : 0.048,
+          isTankGreat ? 0.45 : isGreat ? 0.36 : 0.26,
+        ),
+      ),
       goldMat,
     );
-    guard.position.y = isGreat ? 0.135 : 0.108;
+    guard.position.y = guardY;
     g.add(guard);
-    const bladeLen = isGreat ? 0.92 : 0.7;
+
+    if (isTankGreat) {
+      // Heavy stepped fortress shoulders & azure core crystal on the Tank Greatsword guard
+      const guardTrim = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.1, 0.044, 0.26)), darkMat);
+      guardTrim.position.y = guardY + 0.032;
+      g.add(guardTrim);
+      const guardGem = new THREE.Mesh(
+        trackGeo(new THREE.OctahedronGeometry(0.044, 0)),
+        trackMat(
+          new THREE.MeshStandardMaterial({
+            color: 0x38bdf8,
+            emissive: 0x0ea5e9,
+            emissiveIntensity: 1.15,
+            roughness: 0.2,
+            metalness: 0.4,
+          }),
+        ),
+      );
+      guardGem.scale.set(1.15, 1.0, 0.75);
+      guardGem.position.y = guardY + 0.012;
+      g.add(guardGem);
+    }
+
+    const bladeLen = isTankGreat ? 1.16 : isGreat ? 0.92 : 0.7;
     const blade = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(isGreat ? 0.148 : 0.1, bladeLen, isGreat ? 0.046 : 0.036)),
+      trackGeo(
+        new THREE.BoxGeometry(
+          isTankGreat ? 0.06 : isGreat ? 0.046 : 0.036,
+          bladeLen,
+          isTankGreat ? 0.215 : isGreat ? 0.148 : 0.1,
+        ),
+      ),
       steelMat,
     );
-    blade.position.y = (isGreat ? 0.135 : 0.108) + bladeLen * 0.5;
+    blade.position.y = guardY + bladeLen * 0.5;
     blade.castShadow = true;
     g.add(blade);
     const fuller = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(isGreat ? 0.054 : 0.038, bladeLen * 0.8, isGreat ? 0.054 : 0.042)),
-      isGreat
+      trackGeo(
+        new THREE.BoxGeometry(
+          isTankGreat ? 0.07 : isGreat ? 0.054 : 0.042,
+          bladeLen * 0.82,
+          isTankGreat ? 0.088 : isGreat ? 0.054 : 0.038,
+        ),
+      ),
+      isTankGreat
         ? trackMat(
             new THREE.MeshStandardMaterial({
-              color: 0xe11d48,
-              emissive: 0x9f1239,
-              emissiveIntensity: 0.9,
-              roughness: 0.3,
-              metalness: 0.6,
+              color: 0x38bdf8,
+              emissive: 0x0284c7,
+              emissiveIntensity: 1.05,
+              roughness: 0.25,
+              metalness: 0.55,
             }),
           )
-        : darkMat,
+        : isGreat
+          ? trackMat(
+              new THREE.MeshStandardMaterial({
+                color: 0xe11d48,
+                emissive: 0x9f1239,
+                emissiveIntensity: 0.9,
+                roughness: 0.3,
+                metalness: 0.6,
+              }),
+            )
+          : darkMat,
     );
     fuller.position.y = blade.position.y - 0.03;
     g.add(fuller);
     const tip = new THREE.Mesh(
-      trackGeo(new THREE.ConeGeometry(isGreat ? 0.098 : 0.068, isGreat ? 0.24 : 0.17, 4)),
+      trackGeo(
+        new THREE.ConeGeometry(
+          isTankGreat ? 0.145 : isGreat ? 0.098 : 0.068,
+          isTankGreat ? 0.29 : isGreat ? 0.24 : 0.17,
+          4,
+        ),
+      ),
       steelMat,
     );
     tip.rotation.y = Math.PI / 4;
-    tip.scale.set(1.06, 1, 0.52);
-    tip.position.y = blade.position.y + bladeLen * 0.5 + (isGreat ? 0.115 : 0.082);
+    tip.scale.set(0.52, 1, 1.06);
+    tip.position.y = blade.position.y + bladeLen * 0.5 + (isTankGreat ? 0.14 : isGreat ? 0.115 : 0.082);
     g.add(tip);
-    g.rotation.x = Math.PI / 2.25;
+    // Natural forward combat cant (~39° from hand axis) so cutting edge faces forward & blade clears Elid's face
+    g.rotation.x = 0.68;
   } else if (style === 'shadow_dagger') {
     const grip = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.018, 0.02, 0.14, 8)), darkMat);
     g.add(grip);
     const pommel = new THREE.Mesh(trackGeo(new THREE.OctahedronGeometry(0.024, 0)), goldMat);
     pommel.position.y = -0.08;
     g.add(pommel);
-    const guard = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.15, 0.028, 0.04)), goldMat);
+    const guard = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.04, 0.028, 0.15)), goldMat);
     guard.position.y = 0.08;
     g.add(guard);
     const blade = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.038, 0.41, 4)), darkMat);
     blade.position.y = 0.295;
     blade.castShadow = true;
     g.add(blade);
-    g.rotation.x = Math.PI / 2.2;
+    g.rotation.x = 0.68;
   } else if (style === 'archer_bow') {
     // Two-handed Recurve Gothic Longbow held in LEFT hand (weapon2Mount)
     // Natural frame: Y = vertical bow axis, +Z = forward belly, -Z = backward draw string.
@@ -2267,6 +2403,7 @@ function createWeaponMesh(
     const isLongWeapon =
       style === 'steel_sword' ||
       style === 'knight_greatsword' ||
+      style === 'tank_greatsword' ||
       style === 'shadow_dagger' ||
       style === 'mage_staff' ||
       style === 'gunner_rifle';
@@ -2274,18 +2411,21 @@ function createWeaponMesh(
       const isSword =
         style === 'steel_sword' ||
         style === 'knight_greatsword' ||
+        style === 'tank_greatsword' ||
         style === 'mage_staff' ||
         style === 'gunner_rifle';
       const baseLen =
         style === 'mage_staff'
           ? 1.15
-          : style === 'knight_greatsword'
-            ? 1.06
-            : style === 'gunner_rifle'
-              ? 0.54
-              : isSword
-                ? 0.84
-                : 0.46;
+          : style === 'tank_greatsword'
+            ? 1.3
+            : style === 'knight_greatsword'
+              ? 1.06
+              : style === 'gunner_rifle'
+                ? 0.54
+                : isSword
+                  ? 0.84
+                  : 0.46;
       const startY =
         style === 'mage_staff'
           ? -0.45
@@ -2298,7 +2438,9 @@ function createWeaponMesh(
       const auraWidth =
         style === 'gunner_rifle'
           ? 0.155 * (0.82 + glowPower * 0.88)
-          : (isSword ? 0.24 : 0.17) * (0.86 + glowPower * 1.38);
+          : style === 'tank_greatsword'
+            ? 0.3 * (0.86 + glowPower * 1.38)
+            : (isSword ? 0.24 : 0.17) * (0.86 + glowPower * 1.38);
 
       // 1. Dramatic crossed outer roaring flame fins (true combined multi-gem color!)
       const outerPlaneGeo = trackGeo(new THREE.PlaneGeometry(auraWidth, auraLen));
@@ -2788,13 +2930,16 @@ export function createJotanaCharacter(maxAnisotropy: number): CharacterControlle
   // Procedural Hand-Painted MMO Textures
   const skinTex = createSkinTexture(maxAnisotropy);
   const normalFaceTex = createAnimeFaceTexture(maxAnisotropy, false);
-  const reptilianFaceTex = createAnimeFaceTexture(maxAnisotropy, true);
+  const lightBlueEyesFaceTex = createAnimeFaceTexture(maxAnisotropy, true);
   const hairTex = createHairTexture(maxAnisotropy, 'crimson');
   const purpleHairTex = createHairTexture(maxAnisotropy, 'purple');
+  const silverHairTex = createHairTexture(maxAnisotropy, 'silver');
   const tunicTex = createTunicTexture(maxAnisotropy);
   const pantsTex = createPantsTexture(maxAnisotropy);
   const armorTex = createArmorPlateTexture(maxAnisotropy, false);
   const darkArmorTex = createArmorPlateTexture(maxAnisotropy, true);
+  const carbonHexTex = createCarbonHexTexture(maxAnisotropy);
+  const futuristicPlateTex = createFuturisticArmorTexture(maxAnisotropy);
   const leatherTex = createLeatherGearTexture(maxAnisotropy, true);
   const capTex = createPurpleCapTexture(maxAnisotropy);
   const hoodClothTex = createDarkHoodClothTexture(maxAnisotropy);
@@ -2810,13 +2955,16 @@ export function createJotanaCharacter(maxAnisotropy: number): CharacterControlle
   disposables.push(
     skinTex,
     normalFaceTex,
-    reptilianFaceTex,
+    lightBlueEyesFaceTex,
     hairTex,
     purpleHairTex,
+    silverHairTex,
     tunicTex,
     pantsTex,
     armorTex,
     darkArmorTex,
+    carbonHexTex,
+    futuristicPlateTex,
     leatherTex,
     capTex,
     hoodClothTex,
@@ -2845,12 +2993,12 @@ export function createJotanaCharacter(maxAnisotropy: number): CharacterControlle
     roughness: 0.7,
     metalness: 0.0,
   });
-  const reptilianFaceMat = new THREE.MeshStandardMaterial({
-    map: reptilianFaceTex,
-    roughness: 0.66,
-    metalness: 0.04,
-    emissive: 0x261d04,
-    emissiveIntensity: 0.16,
+  const lightBlueEyesFaceMat = new THREE.MeshStandardMaterial({
+    map: lightBlueEyesFaceTex,
+    roughness: 0.68,
+    metalness: 0.02,
+    emissive: 0x0a2538,
+    emissiveIntensity: 0.12,
   });
 
   const skirtMat = new THREE.MeshStandardMaterial({
@@ -2999,6 +3147,41 @@ export function createJotanaCharacter(maxAnisotropy: number): CharacterControlle
     metalness: 0.28,
   });
 
+  // Futuristic Aegis Vanguardia PBR Materials (matte dark titanium + carbon hex + ice-white LEDs)
+  const carbonHexMat = new THREE.MeshStandardMaterial({
+    map: carbonHexTex,
+    color: 0x4b5668,
+    roughness: 0.78,
+    metalness: 0.16,
+  });
+  const titaniumMat = new THREE.MeshStandardMaterial({
+    map: futuristicPlateTex,
+    color: 0xadb9ca,
+    roughness: 0.34,
+    metalness: 0.74,
+  });
+  const darkTitaniumMat = new THREE.MeshStandardMaterial({
+    map: futuristicPlateTex,
+    color: 0x5c687c,
+    roughness: 0.42,
+    metalness: 0.62,
+  });
+  const iceLedMat = new THREE.MeshStandardMaterial({
+    color: 0xf4fbff,
+    emissive: 0xdcf4ff,
+    emissiveIntensity: 1.55,
+    roughness: 0.14,
+    metalness: 0.08,
+    toneMapped: false,
+  });
+  const visorGlassMat = new THREE.MeshStandardMaterial({
+    color: 0x0a1322,
+    emissive: 0x16314c,
+    emissiveIntensity: 0.44,
+    roughness: 0.08,
+    metalness: 0.9,
+  });
+
   disposables.push(
     skinMat,
     tunicMat,
@@ -3008,7 +3191,7 @@ export function createJotanaCharacter(maxAnisotropy: number): CharacterControlle
     leatherMat,
     soleMat,
     normalFaceMat,
-    reptilianFaceMat,
+    lightBlueEyesFaceMat,
     skirtMat,
     skirtTrimMat,
     hairMat,
@@ -3035,6 +3218,11 @@ export function createJotanaCharacter(maxAnisotropy: number): CharacterControlle
     angelBoneMat,
     batBoneMat,
     batClawMat,
+    carbonHexMat,
+    titaniumMat,
+    darkTitaniumMat,
+    iceLedMat,
+    visorGlassMat,
   );
 
   // =========================================================================
@@ -3154,10 +3342,10 @@ export function createJotanaCharacter(maxAnisotropy: number): CharacterControlle
       { x: 0, y: 0.86, z: -0.004, rx: 0.184, rz: 0.144, boneA: B_ROOT, wA: 1.0, matIndex: 3, v: 0.65 },
       { x: 0, y: 0.92, z: 0, rx: 0.152, rz: 0.12, boneA: B_ROOT, wA: 0.75, boneB: B_SPINE, wB: 0.25, matIndex: 3, v: 1.0 },
       { x: 0, y: 0.92, z: 0, rx: 0.154, rz: 0.122, boneA: B_ROOT, wA: 0.75, boneB: B_SPINE, wB: 0.25, matIndex: 1, v: 0.0 },
-      { x: 0, y: 1.0, z: 0, rx: 0.124, rz: 0.102, boneA: B_SPINE, wA: 0.8, boneB: B_ROOT, wB: 0.2, matIndex: 1, v: 0.22 },
-      { x: 0, y: 1.11, z: 0.004, rx: 0.142, rz: 0.112, boneA: B_SPINE, wA: 0.45, boneB: B_CHEST, wB: 0.55, matIndex: 1, v: 0.46 },
-      { x: 0, y: 1.255, z: 0.01, rx: 0.16, rz: 0.118, boneA: B_CHEST, wA: 1.0, matIndex: 1, v: 0.76 },
-      { x: 0, y: 1.345, z: 0.004, rx: 0.152, rz: 0.106, boneA: B_CHEST, wA: 1.0, matIndex: 1, v: 0.92 },
+      { x: 0, y: 1.0, z: 0, rx: 0.123, rz: 0.1, boneA: B_SPINE, wA: 0.8, boneB: B_ROOT, wB: 0.2, matIndex: 1, v: 0.22 },
+      { x: 0, y: 1.12, z: 0.008, rx: 0.144, rz: 0.114, boneA: B_SPINE, wA: 0.45, boneB: B_CHEST, wB: 0.55, matIndex: 1, v: 0.46 },
+      { x: 0, y: 1.248, z: 0.024, rx: 0.162, rz: 0.128, boneA: B_CHEST, wA: 1.0, matIndex: 1, v: 0.74 },
+      { x: 0, y: 1.33, z: 0.013, rx: 0.155, rz: 0.113, boneA: B_CHEST, wA: 1.0, matIndex: 1, v: 0.9 },
       { x: 0, y: 1.4, z: 0, rx: 0.074, rz: 0.07, boneA: B_CHEST, wA: 0.55, boneB: B_NECK, wB: 0.45, matIndex: 1, v: 1.0 },
       { x: 0, y: 1.4, z: 0, rx: 0.072, rz: 0.068, boneA: B_CHEST, wA: 0.55, boneB: B_NECK, wB: 0.45, matIndex: 0, v: 0.0 },
       { x: 0, y: 1.46, z: 0, rx: 0.05, rz: 0.048, boneA: B_NECK, wA: 0.8, boneB: B_CHEST, wB: 0.2, matIndex: 0, v: 0.5 },
@@ -3167,10 +3355,7 @@ export function createJotanaCharacter(maxAnisotropy: number): CharacterControlle
     true,
     true,
   );
-
-  // Sculpted, naturally proportioned rounded female bust positioned higher on the upper chest (bound to B_CHEST)
-  bodyBuilder.addRoundedEllipsoid(-0.06, 1.28, 0.09, 0.064, 0.058, 0.064, B_CHEST, 1, 0.25, 0.48, 0.64, 0.86, 20, 14);
-  bodyBuilder.addRoundedEllipsoid(0.06, 1.28, 0.09, 0.064, 0.058, 0.064, B_CHEST, 1, 0.52, 0.75, 0.64, 0.86, 20, 14);
+  // Subtle unified feminine chest contour built smoothly into torso tube above (no separate spheres)
 
   const addSkinnedArm = (side: -1 | 1, shBone: number, elBone: number, wrBone: number) => {
     const sx = side * 0.168;
@@ -3371,18 +3556,18 @@ export function createJotanaCharacter(maxAnisotropy: number): CharacterControlle
   [-1, 1].forEach((side) => {
     const ear = new THREE.Mesh(new THREE.SphereGeometry(0.032, 10, 10), skinMat);
     ear.scale.set(0.42, 0.82, 0.62);
-    ear.position.set(side * 0.178, 0.198, -0.008);
+    ear.position.set(side * 0.19, 0.198, -0.008);
     ear.rotation.z = side * -0.18;
     headGroup.add(ear);
 
     const earring = new THREE.Mesh(new THREE.SphereGeometry(0.012, 8, 8), goldMat);
-    earring.position.set(side * 0.182, 0.168, -0.002);
+    earring.position.set(side * 0.194, 0.168, -0.002);
     headGroup.add(earring);
   });
 
   // HAIR SYSTEM
   const hairGroup = new THREE.Group();
-  hairGroup.position.y = 0.214;
+  hairGroup.position.y = 0.212;
   headGroup.add(hairGroup);
 
   // DEFAULT FEMALE HAIR: Silky Sleek Straight Long Hair + 3-Segment Physics Curtain
@@ -3390,8 +3575,8 @@ export function createJotanaCharacter(maxAnisotropy: number): CharacterControlle
   hairGroup.add(upperHairGroup);
 
   // Smooth sleek crown shell tilted neatly back off the forehead so brows & eyes stay 100% open
-  const crownGeo = new THREE.SphereGeometry(0.199, 28, 18, 0, Math.PI * 2, 0, Math.PI * 0.54);
-  crownGeo.scale(0.985, 1.03, 1.015);
+  const crownGeo = new THREE.SphereGeometry(0.206, 28, 18, 0, Math.PI * 2, 0, Math.PI * 0.54);
+  crownGeo.scale(1.015, 0.985, 1.015);
   const crownCap = new THREE.Mesh(crownGeo, hairMat);
   crownCap.rotation.x = -0.35;
   crownCap.castShadow = true;
@@ -3402,7 +3587,7 @@ export function createJotanaCharacter(maxAnisotropy: number): CharacterControlle
   [-1, 1].forEach((side) => {
     const bangGeo = createStraightHairRibbonGeometry(0.068, 0.036, 0.105, side * 0.062, -0.008, 0.012);
     const bang = new THREE.Mesh(bangGeo, hairMat);
-    bang.position.set(side * 0.118, 0.168, 0.112);
+    bang.position.set(side * 0.124, 0.164, 0.114);
     bang.rotation.y = side * 0.92;
     bang.rotation.z = side * 0.28;
     bang.castShadow = true;
@@ -3412,11 +3597,11 @@ export function createJotanaCharacter(maxAnisotropy: number): CharacterControlle
 
   // Left & Right Straight Cheek-Framing Side Locks positioned neatly behind cheekbones (clear face & eyes!)
   const leftSideHairPivot = new THREE.Group();
-  leftSideHairPivot.position.set(-0.176, 0.085, 0.042);
+  leftSideHairPivot.position.set(-0.188, 0.082, 0.044);
   upperHairGroup.add(leftSideHairPivot);
 
   const rightSideHairPivot = new THREE.Group();
-  rightSideHairPivot.position.set(0.176, 0.085, 0.042);
+  rightSideHairPivot.position.set(0.188, 0.082, 0.044);
   upperHairGroup.add(rightSideHairPivot);
 
   const buildSideStraightLock = (pivot: THREE.Group, side: -1 | 1) => {
@@ -3700,16 +3885,7 @@ export function createJotanaCharacter(maxAnisotropy: number): CharacterControlle
   pecheraGroup.add(waistPlate);
   disposables.push(waistPlateGeo);
 
-  // Matching contoured, higher & proportionate rounded female breastplate domes on Pechera armor
-  [-1, 1].forEach((side) => {
-    const bustPlateGeo = new THREE.SphereGeometry(0.068, 18, 14);
-    bustPlateGeo.scale(1.02, 0.92, 0.96);
-    const bustPlate = new THREE.Mesh(bustPlateGeo, steelMat);
-    bustPlate.position.set(side * 0.063, 0.3, 0.098);
-    bustPlate.castShadow = true;
-    pecheraGroup.add(bustPlate);
-    disposables.push(bustPlateGeo);
-  });
+  // Unified sculpted feminine chestplate contour is integrated cleanly into cuirassGeo (no separate spheres)
 
   // High armored gorget collar framing the neck + golden V-filigree chest trim
   const gorgetGeo = new THREE.CylinderGeometry(0.095, 0.118, 0.062, 18, 1, true);
@@ -3889,6 +4065,697 @@ export function createJotanaCharacter(maxAnisotropy: number): CharacterControlle
   const botaLeft = buildBota(leftKneeBone, leftAnkleBone);
   const botaRight = buildBota(rightKneeBone, rightAnkleBone);
 
+  // =========================================================================
+  // FUTURISTIC AEGIS VANGUARDIA 5-PIECE TACTICAL ARMOR (Matte Titanium + Carbon Hex + Ice-White LEDs)
+  // =========================================================================
+
+  // F1. Casco Táctico Aegis (Enclosed Matte Dark Titanium Helmet + Smoked Visor + Ice-White LEDs)
+  const futuristicHelmGroup = new THREE.Group();
+  futuristicHelmGroup.position.set(0, 0.208, 0);
+  futuristicHelmGroup.visible = false;
+  headGroup.add(futuristicHelmGroup);
+
+  // R1. Corona del Rey Arturo (Pure Sculpted 24K Gold Open-Top Filigree Fleur-de-Lis Crown)
+  const arthurCrownGroup = new THREE.Group();
+  arthurCrownGroup.position.set(0, 0.378, -0.005);
+  arthurCrownGroup.visible = false;
+  headGroup.add(arthurCrownGroup);
+
+  const arthurGoldMat = new THREE.MeshStandardMaterial({
+    color: 0xffcf40,
+    emissive: 0x9a5b08,
+    emissiveIntensity: 0.28,
+    roughness: 0.16,
+    metalness: 0.94,
+  });
+  const arthurDeepGoldMat = new THREE.MeshStandardMaterial({
+    color: 0xd99414,
+    emissive: 0x6d3b04,
+    emissiveIntensity: 0.22,
+    roughness: 0.24,
+    metalness: 0.9,
+  });
+
+  // Sculpted open solid gold circlet band + double lower trim rims
+  const arthurBandGeo = new THREE.CylinderGeometry(0.154, 0.145, 0.056, 28, 1, true);
+  const arthurBand = new THREE.Mesh(arthurBandGeo, arthurGoldMat);
+  arthurBand.castShadow = true;
+  arthurCrownGroup.add(arthurBand);
+
+  const arthurBaseRimGeo = new THREE.TorusGeometry(0.146, 0.011, 10, 32);
+  arthurBaseRimGeo.rotateX(Math.PI / 2);
+  const arthurBaseRim1 = new THREE.Mesh(arthurBaseRimGeo, arthurGoldMat);
+  arthurBaseRim1.position.y = -0.027;
+  arthurCrownGroup.add(arthurBaseRim1);
+  const arthurBaseRim2 = new THREE.Mesh(arthurBaseRimGeo, arthurDeepGoldMat);
+  arthurBaseRim2.position.y = -0.014;
+  arthurBaseRim2.scale.setScalar(1.015);
+  arthurCrownGroup.add(arthurBaseRim2);
+
+  // 8 ornate tall fleur-de-lis golden spires with side curling scrollwork petals & embossed medallions
+  const arthurMainPetalGeo = new THREE.ConeGeometry(0.022, 0.105, 6);
+  const arthurSidePetalGeo = new THREE.SphereGeometry(0.018, 10, 8);
+  arthurSidePetalGeo.scale(1.15, 0.85, 0.55);
+  const arthurMedallionGeo = new THREE.CylinderGeometry(0.017, 0.017, 0.012, 10);
+  arthurMedallionGeo.rotateX(Math.PI / 2);
+  const arthurTipGeo = new THREE.OctahedronGeometry(0.011, 0);
+
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    const isMajor = i % 2 === 0;
+    const spireHolder = new THREE.Group();
+    spireHolder.rotation.y = a;
+    arthurCrownGroup.add(spireHolder);
+
+    // Tall central sculpted gold fleur-de-lis spire flaring slightly outward
+    const spire = new THREE.Mesh(arthurMainPetalGeo, arthurGoldMat);
+    spire.position.set(0, isMajor ? 0.072 : 0.056, 0.156);
+    spire.rotation.x = 0.16;
+    spire.scale.set(isMajor ? 1.18 : 0.85, isMajor ? 1.18 : 0.88, isMajor ? 0.85 : 0.65);
+    spireHolder.add(spire);
+
+    // Tip diamond-point gold finial
+    const tip = new THREE.Mesh(arthurTipGeo, arthurGoldMat);
+    tip.position.set(0, isMajor ? 0.132 : 0.102, 0.167);
+    spireHolder.add(tip);
+
+    // Curling left & right golden scrollwork petals flanking each spire
+    const leftCurl = new THREE.Mesh(arthurSidePetalGeo, arthurGoldMat);
+    leftCurl.position.set(isMajor ? -0.026 : -0.019, isMajor ? 0.068 : 0.054, 0.155);
+    leftCurl.rotation.z = 0.48;
+    spireHolder.add(leftCurl);
+
+    const rightCurl = new THREE.Mesh(arthurSidePetalGeo, arthurGoldMat);
+    rightCurl.position.set(isMajor ? 0.026 : 0.019, isMajor ? 0.068 : 0.054, 0.155);
+    rightCurl.rotation.z = -0.48;
+    spireHolder.add(rightCurl);
+
+    // Embossed baroque gold medallion on the band
+    const medallion = new THREE.Mesh(arthurMedallionGeo, arthurDeepGoldMat);
+    medallion.position.set(0, 0.004, 0.151);
+    spireHolder.add(medallion);
+  }
+
+  // R2. Corona Imperial Carmesí (Plush Crimson Velvet Dome + Pearl-Studded Gold Arches + Orb & Cross + Rubies & Sapphires)
+  const crimsonCrownGroup = new THREE.Group();
+  crimsonCrownGroup.position.set(0, 0.376, -0.005);
+  crimsonCrownGroup.visible = false;
+  headGroup.add(crimsonCrownGroup);
+
+  const imperialGoldMat = new THREE.MeshStandardMaterial({
+    color: 0xf7c948,
+    emissive: 0x8f4e06,
+    emissiveIntensity: 0.25,
+    roughness: 0.19,
+    metalness: 0.92,
+  });
+  const crimsonVelvetMat = new THREE.MeshStandardMaterial({
+    color: 0xa6091b,
+    emissive: 0x3b0208,
+    emissiveIntensity: 0.22,
+    roughness: 0.88,
+    metalness: 0.05,
+  });
+  const imperialRubyMat = new THREE.MeshStandardMaterial({
+    color: 0xdc2626,
+    emissive: 0x991b1b,
+    emissiveIntensity: 0.55,
+    roughness: 0.12,
+    metalness: 0.2,
+  });
+  const imperialSapphireMat = new THREE.MeshStandardMaterial({
+    color: 0x1d4ed8,
+    emissive: 0x1e3a8a,
+    emissiveIntensity: 0.5,
+    roughness: 0.14,
+    metalness: 0.22,
+  });
+  const pearlMat = new THREE.MeshStandardMaterial({
+    color: 0xf8fafc,
+    emissive: 0xe2e8f0,
+    emissiveIntensity: 0.2,
+    roughness: 0.18,
+    metalness: 0.15,
+  });
+
+  // Wide royal gold circlet with braided top & bottom rope borders
+  const impBandGeo = new THREE.CylinderGeometry(0.152, 0.148, 0.068, 28);
+  const impBand = new THREE.Mesh(impBandGeo, imperialGoldMat);
+  impBand.castShadow = true;
+  crimsonCrownGroup.add(impBand);
+
+  const impRopeGeo = new THREE.TorusGeometry(0.153, 0.009, 10, 32);
+  impRopeGeo.rotateX(Math.PI / 2);
+  const impRopeBot = new THREE.Mesh(impRopeGeo, imperialGoldMat);
+  impRopeBot.position.y = -0.032;
+  crimsonCrownGroup.add(impRopeBot);
+  const impRopeTop = new THREE.Mesh(impRopeGeo, imperialGoldMat);
+  impRopeTop.position.y = 0.032;
+  crimsonCrownGroup.add(impRopeTop);
+
+  // Plush crimson velvet inner cap dome rising above the band
+  const velvetCapGeo = new THREE.SphereGeometry(0.146, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.58);
+  velvetCapGeo.scale(1.03, 0.78, 1.03);
+  const velvetCap = new THREE.Mesh(velvetCapGeo, crimsonVelvetMat);
+  velvetCap.position.y = 0.028;
+  crimsonCrownGroup.add(velvetCap);
+
+  // Alternating rectangular rubies & oval blue sapphires inlaid around the gold circlet
+  const rubyBoxGeo = new THREE.BoxGeometry(0.026, 0.018, 0.01);
+  const sapphireGeo = new THREE.SphereGeometry(0.011, 10, 8);
+  sapphireGeo.scale(0.85, 1.05, 0.55);
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    const isRuby = i % 2 === 0;
+    const gem = new THREE.Mesh(
+      isRuby ? rubyBoxGeo : sapphireGeo,
+      isRuby ? imperialRubyMat : imperialSapphireMat,
+    );
+    gem.position.set(Math.sin(a) * 0.154, 0, Math.cos(a) * 0.154);
+    gem.rotation.y = a;
+    crimsonCrownGroup.add(gem);
+  }
+
+  // 4 Gold Imperial Arches curving over the red velvet cap, studded with lustrous white pearls
+  const archCurvePoints = [
+    new THREE.Vector3(0, 0.035, 0.15),
+    new THREE.Vector3(0, 0.135, 0.152),
+    new THREE.Vector3(0, 0.185, 0.078),
+    new THREE.Vector3(0, 0.158, 0.0),
+  ];
+  const archCurve = new THREE.CatmullRomCurve3(archCurvePoints);
+  const archTubeGeo = new THREE.TubeGeometry(archCurve, 18, 0.013, 8, false);
+  const pearlGeo = new THREE.SphereGeometry(0.0085, 8, 8);
+  const impFleurGeo = new THREE.ConeGeometry(0.02, 0.056, 5);
+
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+    const archHolder = new THREE.Group();
+    archHolder.rotation.y = a;
+    crimsonCrownGroup.add(archHolder);
+
+    const archMesh = new THREE.Mesh(archTubeGeo, imperialGoldMat);
+    archHolder.add(archMesh);
+
+    // Ornate gold fleur-de-lis crest at the base of each arch
+    const fleur = new THREE.Mesh(impFleurGeo, imperialGoldMat);
+    fleur.position.set(0, 0.06, 0.156);
+    archHolder.add(fleur);
+
+    // White pearls lined cleanly along the outer ridge of each golden arch
+    for (let p = 1; p <= 5; p++) {
+      const pt = archCurve.getPoint(p / 6.2);
+      const pearl = new THREE.Mesh(pearlGeo, pearlMat);
+      pearl.position.set(pt.x, pt.y + 0.011, pt.z + 0.008);
+      archHolder.add(pearl);
+    }
+  }
+
+  // Golden Monde Orb + Maltese Cross Finial at the summit of the Imperial Crown
+  const orbGeo = new THREE.SphereGeometry(0.026, 14, 12);
+  const orbMesh = new THREE.Mesh(orbGeo, imperialGoldMat);
+  orbMesh.position.set(0, 0.168, 0);
+  crimsonCrownGroup.add(orbMesh);
+
+  const crossVertGeo = new THREE.BoxGeometry(0.012, 0.058, 0.008);
+  const crossHorizGeo = new THREE.BoxGeometry(0.042, 0.012, 0.008);
+  const crossV = new THREE.Mesh(crossVertGeo, imperialGoldMat);
+  crossV.position.set(0, 0.214, 0);
+  crimsonCrownGroup.add(crossV);
+  const crossH = new THREE.Mesh(crossHorizGeo, imperialGoldMat);
+  crossH.position.set(0, 0.218, 0);
+  crimsonCrownGroup.add(crossH);
+
+  disposables.push(
+    arthurGoldMat,
+    arthurDeepGoldMat,
+    arthurBandGeo,
+    arthurBaseRimGeo,
+    arthurMainPetalGeo,
+    arthurSidePetalGeo,
+    arthurMedallionGeo,
+    arthurTipGeo,
+    imperialGoldMat,
+    crimsonVelvetMat,
+    imperialRubyMat,
+    imperialSapphireMat,
+    pearlMat,
+    impBandGeo,
+    impRopeGeo,
+    velvetCapGeo,
+    rubyBoxGeo,
+    sapphireGeo,
+    archTubeGeo,
+    pearlGeo,
+    impFleurGeo,
+    orbGeo,
+    crossVertGeo,
+    crossHorizGeo,
+  );
+
+  const fHelmShellGeo = new THREE.SphereGeometry(0.214, 24, 18);
+  fHelmShellGeo.scale(1.025, 1.0, 1.045);
+  const fHelmShell = new THREE.Mesh(fHelmShellGeo, titaniumMat);
+  fHelmShell.castShadow = true;
+  futuristicHelmGroup.add(fHelmShell);
+  disposables.push(fHelmShellGeo);
+
+  // Sculpted dorsal crown keel & rear occipital plate
+  const fHelmCrestGeo = new THREE.BoxGeometry(0.056, 0.036, 0.33);
+  const fHelmCrest = new THREE.Mesh(fHelmCrestGeo, darkTitaniumMat);
+  fHelmCrest.position.set(0, 0.194, -0.02);
+  fHelmCrest.rotation.x = 0.08;
+  fHelmCrest.castShadow = true;
+  futuristicHelmGroup.add(fHelmCrest);
+  disposables.push(fHelmCrestGeo);
+
+  // Curved dark smoked tactical visor shield wrapping cleanly over the eyes
+  const fVisorGeo = new THREE.CylinderGeometry(
+    0.206,
+    0.201,
+    0.118,
+    24,
+    1,
+    true,
+    -Math.PI * 0.34,
+    Math.PI * 0.68,
+  );
+  fVisorGeo.scale(1.02, 1.0, 1.06);
+  const fVisor = new THREE.Mesh(fVisorGeo, visorGlassMat);
+  fVisor.position.set(0, 0.018, 0.014);
+  futuristicHelmGroup.add(fVisor);
+  disposables.push(fVisorGeo);
+
+  // Crisp ice-white LED visor brow strip + twin angled temple accent lines
+  const fVisorBrowLedGeo = new THREE.TorusGeometry(0.208, 0.0065, 8, 22, Math.PI * 0.52);
+  fVisorBrowLedGeo.rotateX(Math.PI / 2);
+  fVisorBrowLedGeo.rotateY(-Math.PI * 0.26);
+  const fVisorBrowLed = new THREE.Mesh(fVisorBrowLedGeo, iceLedMat);
+  fVisorBrowLed.position.set(0, 0.082, 0.012);
+  futuristicHelmGroup.add(fVisorBrowLed);
+  disposables.push(fVisorBrowLedGeo);
+
+  // Angular jaw/chin armor guard & lower breather faceplate
+  const fJawGeo = new THREE.CylinderGeometry(0.188, 0.146, 0.11, 18, 1, false, -Math.PI * 0.42, Math.PI * 0.84);
+  fJawGeo.scale(1.03, 1.0, 1.08);
+  const fJaw = new THREE.Mesh(fJawGeo, darkTitaniumMat);
+  fJaw.position.set(0, -0.086, 0.024);
+  fJaw.castShadow = true;
+  futuristicHelmGroup.add(fJaw);
+  disposables.push(fJawGeo);
+
+  const fChinVentGeo = new THREE.BoxGeometry(0.086, 0.044, 0.046);
+  const fChinVent = new THREE.Mesh(fChinVentGeo, carbonHexMat);
+  fChinVent.position.set(0, -0.092, 0.202);
+  fChinVent.rotation.x = 0.22;
+  futuristicHelmGroup.add(fChinVent);
+  disposables.push(fChinVentGeo);
+
+  // Side comm-pods with crisp ice-white LED temple bars
+  [-1, 1].forEach((side) => {
+    const earPodGeo = new THREE.CylinderGeometry(0.052, 0.048, 0.036, 14);
+    earPodGeo.rotateZ(Math.PI / 2);
+    const earPod = new THREE.Mesh(earPodGeo, darkTitaniumMat);
+    earPod.position.set(side * 0.208, -0.012, -0.008);
+    earPod.castShadow = true;
+    futuristicHelmGroup.add(earPod);
+
+    const earLedGeo = new THREE.BoxGeometry(0.012, 0.046, 0.012);
+    const earLed = new THREE.Mesh(earLedGeo, iceLedMat);
+    earLed.position.set(side * 0.224, -0.008, 0.012);
+    earLed.rotation.x = -0.26;
+    futuristicHelmGroup.add(earLed);
+
+    const templeLedGeo = new THREE.BoxGeometry(0.012, 0.011, 0.072);
+    const templeLed = new THREE.Mesh(templeLedGeo, iceLedMat);
+    templeLed.position.set(side * 0.186, 0.078, 0.086);
+    templeLed.rotation.y = side * -0.45;
+    futuristicHelmGroup.add(templeLed);
+
+    disposables.push(earPodGeo, earLedGeo, templeLedGeo);
+  });
+
+  // Neck thermal seal collar
+  const fHelmSealGeo = new THREE.TorusGeometry(0.118, 0.02, 10, 22);
+  fHelmSealGeo.rotateX(Math.PI / 2);
+  const fHelmSeal = new THREE.Mesh(fHelmSealGeo, carbonHexMat);
+  fHelmSeal.position.set(0, -0.172, 0);
+  futuristicHelmGroup.add(fHelmSeal);
+  disposables.push(fHelmSealGeo);
+
+  // F2. Pechera Táctica Aegis (Carbon-Hex Undersuit + Flat-Angled Unified Titanium Chestplate + Ice-White LEDs + Utility Belt)
+  const futuristicPecheraGroup = new THREE.Group();
+  futuristicPecheraGroup.position.y = -0.22;
+  futuristicPecheraGroup.visible = false;
+  chestBone.add(futuristicPecheraGroup);
+
+  // Fitted dark hexagonal carbon-fiber tactical undersuit base
+  const fUndersuitGeo = createSculptedFemaleTorsoArmorGeometry();
+  fUndersuitGeo.scale(0.985, 1.0, 0.985);
+  const fUndersuit = new THREE.Mesh(fUndersuitGeo, carbonHexMat);
+  fUndersuit.castShadow = true;
+  futuristicPecheraGroup.add(fUndersuit);
+  disposables.push(fUndersuitGeo);
+
+  // Sleek unified flat-angled matte titanium chestplate (ZERO protruding spheres, inspired by Ryder reference)
+  const fChestPlateGeo = createFuturisticTorsoPlateGeometry();
+  const fChestPlate = new THREE.Mesh(fChestPlateGeo, titaniumMat);
+  fChestPlate.castShadow = true;
+  futuristicPecheraGroup.add(fChestPlate);
+  disposables.push(fChestPlateGeo);
+
+  // Faceted central sternum plate & segmented abdominal core armor
+  const fSternumGeo = new THREE.BoxGeometry(0.145, 0.135, 0.032);
+  const fSternum = new THREE.Mesh(fSternumGeo, darkTitaniumMat);
+  fSternum.position.set(0, 0.315, 0.142);
+  fSternum.rotation.x = -0.14;
+  fSternum.castShadow = true;
+  futuristicPecheraGroup.add(fSternum);
+  disposables.push(fSternumGeo);
+
+  for (let seg = 0; seg < 3; seg++) {
+    const abW = 0.128 - seg * 0.012;
+    const abGeo = new THREE.BoxGeometry(abW, 0.038, 0.024);
+    const abPlate = new THREE.Mesh(abGeo, darkTitaniumMat);
+    abPlate.position.set(0, 0.215 - seg * 0.044, 0.136 - seg * 0.01);
+    abPlate.rotation.x = 0.08;
+    futuristicPecheraGroup.add(abPlate);
+    disposables.push(abGeo);
+  }
+
+  // High armored futuristic collar framing the neck + twin ice-white collar ticks
+  const fCollarGeo = new THREE.CylinderGeometry(0.104, 0.128, 0.084, 20, 1, true);
+  fCollarGeo.scale(1.06, 1.0, 0.94);
+  const fCollar = new THREE.Mesh(fCollarGeo, darkTitaniumMat);
+  fCollar.position.set(0, 0.432, -0.004);
+  fCollar.castShadow = true;
+  futuristicPecheraGroup.add(fCollar);
+  disposables.push(fCollarGeo);
+
+  // Crisp Ice-White LED Tactical Strips (Clavicles, Rib Flanks & Rear Spine Thruster Vents)
+  [-1, 1].forEach((side) => {
+    // Upper chest / clavicle diagonal LED bar
+    const clavLedGeo = new THREE.BoxGeometry(0.088, 0.01, 0.012);
+    const clavLed = new THREE.Mesh(clavLedGeo, iceLedMat);
+    clavLed.position.set(side * 0.072, 0.378, 0.138);
+    clavLed.rotation.set(-0.18, side * -0.26, side * 0.32);
+    futuristicPecheraGroup.add(clavLed);
+
+    // Lower rib / flank diagonal LED slit
+    const ribLedGeo = new THREE.BoxGeometry(0.068, 0.009, 0.012);
+    const ribLed = new THREE.Mesh(ribLedGeo, iceLedMat);
+    ribLed.position.set(side * 0.118, 0.235, 0.112);
+    ribLed.rotation.set(0.08, side * -0.62, side * -0.44);
+    futuristicPecheraGroup.add(ribLed);
+
+    // Rear spine vertical ice-white tactical LED bar
+    const backLedGeo = new THREE.BoxGeometry(0.011, 0.15, 0.014);
+    const backLed = new THREE.Mesh(backLedGeo, iceLedMat);
+    backLed.position.set(side * 0.044, 0.31, -0.145);
+    backLed.rotation.z = side * 0.09;
+    futuristicPecheraGroup.add(backLed);
+
+    // Collar front accent tick
+    const collarTickGeo = new THREE.BoxGeometry(0.026, 0.008, 0.012);
+    const collarTick = new THREE.Mesh(collarTickGeo, iceLedMat);
+    collarTick.position.set(side * 0.056, 0.445, 0.096);
+    collarTick.rotation.y = side * -0.48;
+    futuristicPecheraGroup.add(collarTick);
+
+    disposables.push(clavLedGeo, ribLedGeo, backLedGeo, collarTickGeo);
+  });
+
+  // Back armor reactor/spine pod (sleek flat profile so Reencarnación wings never clip!)
+  const fSpinePodGeo = new THREE.BoxGeometry(0.118, 0.21, 0.036);
+  const fSpinePod = new THREE.Mesh(fSpinePodGeo, darkTitaniumMat);
+  fSpinePod.position.set(0, 0.31, -0.132);
+  fSpinePod.castShadow = true;
+  futuristicPecheraGroup.add(fSpinePod);
+  disposables.push(fSpinePodGeo);
+
+  // Layered Angular Futuristic Shoulder Pauldrons with Ice-White LED Trim
+  [-1, 1].forEach((side) => {
+    const fPauldron = new THREE.Group();
+    fPauldron.position.set(side * 0.184, 0.382, 0);
+    fPauldron.rotation.z = side * -0.24;
+
+    const topShellGeo = new THREE.BoxGeometry(0.128, 0.068, 0.158);
+    const topShell = new THREE.Mesh(topShellGeo, titaniumMat);
+    topShell.position.set(side * 0.012, 0.016, 0);
+    topShell.rotation.z = side * -0.22;
+    topShell.castShadow = true;
+    fPauldron.add(topShell);
+
+    const subShellGeo = new THREE.BoxGeometry(0.096, 0.092, 0.132);
+    const subShell = new THREE.Mesh(subShellGeo, darkTitaniumMat);
+    subShell.position.set(side * 0.036, -0.044, 0);
+    subShell.rotation.z = side * -0.16;
+    subShell.castShadow = true;
+    fPauldron.add(subShell);
+
+    const shoulderLedGeo = new THREE.BoxGeometry(0.012, 0.011, 0.126);
+    const shoulderLed = new THREE.Mesh(shoulderLedGeo, iceLedMat);
+    shoulderLed.position.set(side * 0.072, 0.01, 0.008);
+    fPauldron.add(shoulderLed);
+
+    futuristicPecheraGroup.add(fPauldron);
+    disposables.push(topShellGeo, subShellGeo, shoulderLedGeo);
+  });
+
+  // Tactical Utility Waist Belt + Hip Pouches + Micro Ice-White Buckle LED
+  const fBeltGeo = new THREE.CylinderGeometry(0.146, 0.154, 0.074, 22);
+  fBeltGeo.scale(1.06, 1.0, 0.88);
+  const fBelt = new THREE.Mesh(fBeltGeo, darkTitaniumMat);
+  fBelt.position.set(0, 0.042, 0);
+  fBelt.castShadow = true;
+  futuristicPecheraGroup.add(fBelt);
+
+  const fBuckleGeo = new THREE.BoxGeometry(0.072, 0.056, 0.03);
+  const fBuckle = new THREE.Mesh(fBuckleGeo, titaniumMat);
+  fBuckle.position.set(0, 0.042, 0.138);
+  futuristicPecheraGroup.add(fBuckle);
+
+  const fBuckleLedGeo = new THREE.BoxGeometry(0.036, 0.009, 0.012);
+  const fBuckleLed = new THREE.Mesh(fBuckleLedGeo, iceLedMat);
+  fBuckleLed.position.set(0, 0.042, 0.152);
+  futuristicPecheraGroup.add(fBuckleLed);
+  disposables.push(fBeltGeo, fBuckleGeo, fBuckleLedGeo);
+
+  // Side hip utility pouches matching reference silhouette
+  [-1, 1].forEach((side) => {
+    const pouchGeo = new THREE.BoxGeometry(0.052, 0.076, 0.078);
+    const pouch = new THREE.Mesh(pouchGeo, darkTitaniumMat);
+    pouch.position.set(side * 0.156, 0.025, 0.044);
+    pouch.rotation.y = side * -0.35;
+    pouch.castShadow = true;
+    futuristicPecheraGroup.add(pouch);
+
+    const rearPouchGeo = new THREE.BoxGeometry(0.056, 0.068, 0.064);
+    const rearPouch = new THREE.Mesh(rearPouchGeo, carbonHexMat);
+    rearPouch.position.set(side * 0.122, 0.028, -0.095);
+    rearPouch.rotation.y = side * 0.55;
+    futuristicPecheraGroup.add(rearPouch);
+
+    disposables.push(pouchGeo, rearPouchGeo);
+  });
+
+  // F3. Guantes Tácticos Aegis (Sleek Carbon-Hex Forearm + Titanium Vambrace + Ice-White LED Strip)
+  const buildFuturisticGuante = (elbowBone: THREE.Bone, wristBone: THREE.Bone, side: -1 | 1) => {
+    const forearm = new THREE.Group();
+    // Sleek radii <= 0.041..0.030 so glowing wrist manillas sit cleanly over them without clipping
+    const sleeveGeo = new THREE.CylinderGeometry(0.041, 0.03, 0.2, 14);
+    const sleeve = new THREE.Mesh(sleeveGeo, carbonHexMat);
+    sleeve.position.y = -0.108;
+    sleeve.castShadow = true;
+    forearm.add(sleeve);
+
+    const vambraceGeo = new THREE.BoxGeometry(0.024, 0.165, 0.056);
+    const vambrace = new THREE.Mesh(vambraceGeo, titaniumMat);
+    vambrace.position.set(side * 0.032, -0.102, 0);
+    vambrace.castShadow = true;
+    forearm.add(vambrace);
+
+    const elbowCapGeo = new THREE.BoxGeometry(0.048, 0.052, 0.044);
+    const elbowCap = new THREE.Mesh(elbowCapGeo, darkTitaniumMat);
+    elbowCap.position.set(side * 0.014, 0.0, -0.024);
+    elbowCap.rotation.x = -0.35;
+    forearm.add(elbowCap);
+
+    const armLedGeo = new THREE.BoxGeometry(0.008, 0.115, 0.01);
+    const armLed = new THREE.Mesh(armLedGeo, iceLedMat);
+    armLed.position.set(side * 0.045, -0.098, 0.004);
+    forearm.add(armLed);
+
+    forearm.visible = false;
+    elbowBone.add(forearm);
+
+    const handGuard = new THREE.Group();
+    const glovePlateGeo = new THREE.BoxGeometry(0.064, 0.068, 0.034);
+    const glovePlate = new THREE.Mesh(glovePlateGeo, darkTitaniumMat);
+    glovePlate.position.set(0, -0.042, 0.006);
+    glovePlate.castShadow = true;
+    handGuard.add(glovePlate);
+
+    const knucklePlateGeo = new THREE.BoxGeometry(0.068, 0.018, 0.038);
+    const knucklePlate = new THREE.Mesh(knucklePlateGeo, titaniumMat);
+    knucklePlate.position.set(0, -0.066, 0.01);
+    handGuard.add(knucklePlate);
+
+    const handLedGeo = new THREE.BoxGeometry(0.028, 0.008, 0.008);
+    const handLed = new THREE.Mesh(handLedGeo, iceLedMat);
+    handLed.position.set(0, -0.036, 0.024);
+    handGuard.add(handLed);
+
+    handGuard.visible = false;
+    wristBone.add(handGuard);
+
+    disposables.push(
+      sleeveGeo,
+      vambraceGeo,
+      elbowCapGeo,
+      armLedGeo,
+      glovePlateGeo,
+      knucklePlateGeo,
+      handLedGeo,
+    );
+    return { forearm, handGuard };
+  };
+  const futuristicGuanteLeft = buildFuturisticGuante(leftElbowBone, leftWristBone, -1);
+  const futuristicGuanteRight = buildFuturisticGuante(rightElbowBone, rightWristBone, 1);
+
+  // F4. Grebas Tácticas Aegis (Carbon-Hex Thigh Wrap + Titanium Thigh Armor + Ice-White LEDs + Segmented Knee Pads)
+  const buildFuturisticGreba = (hipBone: THREE.Bone, kneeBone: THREE.Bone, side: -1 | 1) => {
+    const thigh = new THREE.Group();
+    const hexWrapGeo = new THREE.CylinderGeometry(0.094, 0.072, 0.29, 16);
+    const hexWrap = new THREE.Mesh(hexWrapGeo, carbonHexMat);
+    hexWrap.position.y = -0.175;
+    hexWrap.castShadow = true;
+    thigh.add(hexWrap);
+
+    const frontPlateGeo = new THREE.BoxGeometry(0.092, 0.22, 0.034);
+    const frontPlate = new THREE.Mesh(frontPlateGeo, titaniumMat);
+    frontPlate.position.set(0, -0.175, 0.076);
+    frontPlate.rotation.x = 0.06;
+    frontPlate.castShadow = true;
+    thigh.add(frontPlate);
+
+    const sidePlateGeo = new THREE.BoxGeometry(0.032, 0.23, 0.105);
+    const sidePlate = new THREE.Mesh(sidePlateGeo, darkTitaniumMat);
+    sidePlate.position.set(side * 0.082, -0.165, 0.006);
+    sidePlate.rotation.z = side * -0.08;
+    sidePlate.castShadow = true;
+    thigh.add(sidePlate);
+
+    const thighLedGeo = new THREE.BoxGeometry(0.009, 0.14, 0.011);
+    const thighLed = new THREE.Mesh(thighLedGeo, iceLedMat);
+    thighLed.position.set(side * 0.098, -0.165, 0.022);
+    thighLed.rotation.z = side * -0.08;
+    thigh.add(thighLed);
+
+    thigh.visible = false;
+    hipBone.add(thigh);
+
+    const kneeGuard = new THREE.Group();
+    const kneeCapGeo = new THREE.BoxGeometry(0.096, 0.096, 0.044);
+    const kneeCap = new THREE.Mesh(kneeCapGeo, titaniumMat);
+    kneeCap.position.set(0, 0.006, 0.064);
+    kneeCap.rotation.x = -0.12;
+    kneeCap.castShadow = true;
+    kneeGuard.add(kneeCap);
+
+    const kneeBezelGeo = new THREE.BoxGeometry(0.112, 0.056, 0.038);
+    const kneeBezel = new THREE.Mesh(kneeBezelGeo, darkTitaniumMat);
+    kneeBezel.position.set(0, 0.006, 0.048);
+    kneeGuard.add(kneeBezel);
+
+    const kneeLedGeo = new THREE.BoxGeometry(0.042, 0.009, 0.01);
+    const kneeLed = new THREE.Mesh(kneeLedGeo, iceLedMat);
+    kneeLed.position.set(0, 0.038, 0.084);
+    kneeGuard.add(kneeLed);
+
+    kneeGuard.visible = false;
+    kneeBone.add(kneeGuard);
+
+    disposables.push(
+      hexWrapGeo,
+      frontPlateGeo,
+      sidePlateGeo,
+      thighLedGeo,
+      kneeCapGeo,
+      kneeBezelGeo,
+      kneeLedGeo,
+    );
+    return { thigh, kneeGuard };
+  };
+  const futuristicGrebaLeft = buildFuturisticGreba(leftHipBone, leftKneeBone, -1);
+  const futuristicGrebaRight = buildFuturisticGreba(rightHipBone, rightKneeBone, 1);
+
+  // F5. Botas Tácticas Aegis (Angular Titanium Shin Guard + Combat Boot + Ice-White Ankle Accents)
+  const buildFuturisticBota = (kneeBone: THREE.Bone, ankleBone: THREE.Bone, side: -1 | 1) => {
+    const cuffGroup = new THREE.Group();
+    const lowerWrapGeo = new THREE.CylinderGeometry(0.07, 0.052, 0.305, 16);
+    const lowerWrap = new THREE.Mesh(lowerWrapGeo, carbonHexMat);
+    lowerWrap.position.y = -0.208;
+    lowerWrap.castShadow = true;
+    cuffGroup.add(lowerWrap);
+
+    const shinArmorGeo = new THREE.BoxGeometry(0.082, 0.25, 0.038);
+    const shinArmor = new THREE.Mesh(shinArmorGeo, titaniumMat);
+    shinArmor.position.set(0, -0.202, 0.056);
+    shinArmor.rotation.x = 0.05;
+    shinArmor.castShadow = true;
+    cuffGroup.add(shinArmor);
+
+    const calfFinGeo = new THREE.BoxGeometry(0.052, 0.16, 0.036);
+    const calfFin = new THREE.Mesh(calfFinGeo, darkTitaniumMat);
+    calfFin.position.set(0, -0.17, -0.058);
+    cuffGroup.add(calfFin);
+
+    const shinLedGeo = new THREE.BoxGeometry(0.009, 0.135, 0.01);
+    const shinLed = new THREE.Mesh(shinLedGeo, iceLedMat);
+    shinLed.position.set(side * 0.046, -0.21, 0.044);
+    cuffGroup.add(shinLed);
+
+    cuffGroup.visible = false;
+    kneeBone.add(cuffGroup);
+
+    const bootSabaton = new THREE.Group();
+    const solePlateGeo = new THREE.BoxGeometry(0.112, 0.032, 0.215);
+    const solePlate = new THREE.Mesh(solePlateGeo, darkTitaniumMat);
+    solePlate.position.set(0, -0.064, 0.042);
+    solePlate.castShadow = true;
+    bootSabaton.add(solePlate);
+
+    const upperBootGeo = new THREE.CapsuleGeometry(0.053, 0.095, 6, 12);
+    upperBootGeo.rotateX(Math.PI / 2);
+    upperBootGeo.scale(1.06, 0.82, 1.0);
+    const upperBoot = new THREE.Mesh(upperBootGeo, titaniumMat);
+    upperBoot.position.set(0, -0.036, 0.046);
+    upperBoot.castShadow = true;
+    bootSabaton.add(upperBoot);
+
+    const ankleLedGeo = new THREE.BoxGeometry(0.012, 0.012, 0.044);
+    const ankleLed = new THREE.Mesh(ankleLedGeo, iceLedMat);
+    ankleLed.position.set(side * 0.058, -0.018, 0.012);
+    bootSabaton.add(ankleLed);
+
+    bootSabaton.visible = false;
+    ankleBone.add(bootSabaton);
+
+    disposables.push(
+      lowerWrapGeo,
+      shinArmorGeo,
+      calfFinGeo,
+      shinLedGeo,
+      solePlateGeo,
+      upperBootGeo,
+      ankleLedGeo,
+    );
+    return { cuffGroup, bootSabaton };
+  };
+  const futuristicBotaLeft = buildFuturisticBota(leftKneeBone, leftAnkleBone, -1);
+  const futuristicBotaRight = buildFuturisticBota(rightKneeBone, rightAnkleBone, 1);
+
   // 6 & 7. Weapons attached directly to wristBones
   const weapon1Mount = new THREE.Group();
   weapon1Mount.position.set(0, -0.052, 0.02);
@@ -3904,6 +4771,27 @@ export function createJotanaCharacter(maxAnisotropy: number): CharacterControlle
   rifleHolsterMount.rotation.order = 'ZYX';
   rifleHolsterMount.rotation.set(-0.22, 0.08, Math.PI - 0.12);
   rootBone.add(rifleHolsterMount);
+
+  // Back Holster Mounts on chestBone (for swords, greatswords, daggers, bows, and shields when out of combat)
+  const backWeapon1Mount = new THREE.Group();
+  backWeapon1Mount.position.set(0.06, 0.06, -0.162);
+  backWeapon1Mount.rotation.set(0, 0, -0.58);
+  chestBone.add(backWeapon1Mount);
+
+  const backWeapon2Mount = new THREE.Group();
+  backWeapon2Mount.position.set(-0.06, 0.06, -0.174);
+  backWeapon2Mount.rotation.set(0, 0, 0.58);
+  chestBone.add(backWeapon2Mount);
+
+  const backBowMount = new THREE.Group();
+  backBowMount.position.set(0.0, 0.04, -0.17);
+  backBowMount.rotation.set(0, 0, 0.46);
+  chestBone.add(backBowMount);
+
+  const backShieldMount = new THREE.Group();
+  backShieldMount.position.set(0.0, 0.04, -0.2);
+  backShieldMount.rotation.set(0, Math.PI / 2, 0);
+  chestBone.add(backShieldMount);
 
   // =========================================================================
   // COMBAT SLASH & HIGH-KICK VFX ARCS
@@ -5065,9 +5953,121 @@ export function createJotanaCharacter(maxAnisotropy: number): CharacterControlle
   let nextRifleShotMode: 0 | 1 = 0; // 0 = 2-handed first shot, 1 = 1-handed second shot
   let lastRifleShotOneHanded = false;
   let activeBowRig: BowRigController | null = null;
+  let bowMeshGroup: THREE.Group | null = null;
   let handArrowGroup: THREE.Group | null = null;
   let bowReadyTimer = 0;
+  let arma1MeshGroup: THREE.Group | null = null;
+  let arma2MeshGroup: THREE.Group | null = null;
+  let backWeaponsInHand = false;
+  let combatHolsterTimer = 0;
+  const OUT_OF_COMBAT_SHEATHE_DELAY = 3.8;
+  let sheatheAnim: {
+    timer: number;
+    duration: number;
+    transferred: boolean;
+    useRight: boolean;
+    useLeft: boolean;
+    isRifle: boolean;
+  } | null = null;
   let isWearingBlackHood = false;
+
+  const isBackHolsterableStyle = (style?: string): boolean =>
+    style === 'steel_sword' ||
+    style === 'knight_greatsword' ||
+    style === 'tank_greatsword' ||
+    style === 'shadow_dagger' ||
+    style === 'oak_shield' ||
+    style === 'tank_tower_shield' ||
+    style === 'archer_bow';
+
+  const attachBackWeaponsToHand = () => {
+    if (equippedBow && bowMeshGroup) {
+      weapon2Mount.add(bowMeshGroup);
+      bowMeshGroup.position.set(0, 0, 0);
+      bowMeshGroup.rotation.order = 'XYZ';
+      bowMeshGroup.rotation.set(0, 0, 0);
+      if (handArrowGroup) handArrowGroup.visible = true;
+    }
+    if (equippedArma1 && arma1MeshGroup && isBackHolsterableStyle(equippedArma1.visualStyle)) {
+      weapon1Mount.add(arma1MeshGroup);
+      if (
+        equippedArma1.visualStyle === 'oak_shield' ||
+        equippedArma1.visualStyle === 'tank_tower_shield'
+      ) {
+        arma1MeshGroup.position.set(0, 0, 0);
+        arma1MeshGroup.rotation.order = 'XYZ';
+        arma1MeshGroup.rotation.set(0, 0, 0);
+      } else {
+        arma1MeshGroup.position.set(0, 0, 0);
+        arma1MeshGroup.rotation.order = 'XYZ';
+        arma1MeshGroup.rotation.set(0.68, 0, 0);
+      }
+    }
+    if (equippedArma2 && arma2MeshGroup && isBackHolsterableStyle(equippedArma2.visualStyle)) {
+      weapon2Mount.add(arma2MeshGroup);
+      if (
+        equippedArma2.visualStyle === 'oak_shield' ||
+        equippedArma2.visualStyle === 'tank_tower_shield'
+      ) {
+        arma2MeshGroup.position.set(-0.05, 0, 0);
+        arma2MeshGroup.rotation.order = 'XYZ';
+        arma2MeshGroup.rotation.set(0, Math.PI, 0);
+      } else {
+        arma2MeshGroup.position.set(0, 0, 0);
+        arma2MeshGroup.rotation.order = 'XYZ';
+        arma2MeshGroup.rotation.set(0.68, 0, 0);
+      }
+    }
+    backWeaponsInHand = true;
+  };
+
+  const attachBackWeaponsToBack = () => {
+    if (equippedBow && bowMeshGroup) {
+      backBowMount.add(bowMeshGroup);
+      bowMeshGroup.position.set(0, 0, 0);
+      bowMeshGroup.rotation.order = 'YXZ';
+      bowMeshGroup.rotation.set(-Math.PI / 2, Math.PI / 2, 0);
+      if (handArrowGroup) handArrowGroup.visible = false;
+    }
+    if (equippedArma1 && arma1MeshGroup && isBackHolsterableStyle(equippedArma1.visualStyle)) {
+      const st = equippedArma1.visualStyle;
+      if (st === 'oak_shield' || st === 'tank_tower_shield') {
+        backShieldMount.add(arma1MeshGroup);
+        arma1MeshGroup.position.set(0, -0.04, 0);
+        arma1MeshGroup.rotation.order = 'XYZ';
+        arma1MeshGroup.rotation.set(0, 0, 0);
+      } else {
+        backWeapon1Mount.add(arma1MeshGroup);
+        const yOff = st === 'tank_greatsword' ? 0.34 : st === 'knight_greatsword' ? 0.28 : st === 'shadow_dagger' ? 0.1 : 0.22;
+        arma1MeshGroup.position.set(0, yOff, 0);
+        arma1MeshGroup.rotation.order = 'XYZ';
+        arma1MeshGroup.rotation.set(0, Math.PI / 2, Math.PI);
+      }
+    }
+    if (equippedArma2 && arma2MeshGroup && isBackHolsterableStyle(equippedArma2.visualStyle)) {
+      const st = equippedArma2.visualStyle;
+      if (st === 'oak_shield' || st === 'tank_tower_shield') {
+        backShieldMount.add(arma2MeshGroup);
+        arma2MeshGroup.position.set(0, -0.04, 0);
+        arma2MeshGroup.rotation.order = 'XYZ';
+        arma2MeshGroup.rotation.set(0, 0, 0);
+      } else {
+        backWeapon2Mount.add(arma2MeshGroup);
+        const yOff = st === 'tank_greatsword' ? 0.34 : st === 'knight_greatsword' ? 0.28 : st === 'shadow_dagger' ? 0.1 : 0.22;
+        arma2MeshGroup.position.set(0, yOff, 0);
+        arma2MeshGroup.rotation.order = 'XYZ';
+        arma2MeshGroup.rotation.set(0, Math.PI / 2, Math.PI);
+      }
+    }
+    backWeaponsInHand = false;
+  };
+
+  const hasAnyBackHolsterableWeapon = (): boolean =>
+    Boolean(
+      equippedBow ||
+        (equippedArma1 && isBackHolsterableStyle(equippedArma1.visualStyle)) ||
+        (equippedArma2 && isBackHolsterableStyle(equippedArma2.visualStyle)),
+    );
   let lastWorldX = 0;
   let lastWorldY = 0;
   let lastWorldZ = 0;
@@ -5123,8 +6123,113 @@ export function createJotanaCharacter(maxAnisotropy: number): CharacterControlle
 
   let activeAttack: ActiveAttack | null = null;
   let pendingHit: PendingAttackHit | null = null;
+  let activeSkillAnim: {
+    cast: ActiveSkillCast;
+    timer: number;
+    duration: number;
+    hitFired: boolean;
+  } | null = null;
+  let pendingSkillHit: ActiveSkillCast | null = null;
   let nextKickSide: 1 | -1 = 1;
   let nextWeaponCombo: 0 | 1 = 0;
+
+  // Reusable 3D Skill VFX Meshes (attached to character root, zero per-frame allocations!)
+  const skillBuffGeo = new THREE.TorusGeometry(0.75, 0.055, 8, 28);
+  skillBuffGeo.rotateX(Math.PI / 2);
+  const skillBuffMat = new THREE.MeshBasicMaterial({
+    color: 0xfacc15,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    toneMapped: false,
+  });
+  const skillBuffRing = new THREE.Mesh(skillBuffGeo, skillBuffMat);
+  skillBuffRing.visible = false;
+  root.add(skillBuffRing);
+
+  const skillSlowGeo = new THREE.RingGeometry(0.45, 0.92, 24);
+  skillSlowGeo.rotateX(-Math.PI / 2);
+  const skillSlowMat = new THREE.MeshBasicMaterial({
+    color: 0x38bdf8,
+    transparent: true,
+    opacity: 0,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    toneMapped: false,
+  });
+  const skillSlowWave = new THREE.Mesh(skillSlowGeo, skillSlowMat);
+  skillSlowWave.visible = false;
+  root.add(skillSlowWave);
+
+  const skillBurnGroup = new THREE.Group();
+  skillBurnGroup.visible = false;
+  const skillBurnConeGeo = new THREE.ConeGeometry(0.24, 1.35, 8);
+  skillBurnConeGeo.rotateX(Math.PI / 2);
+  const skillBurnMat = new THREE.MeshBasicMaterial({
+    color: 0xff6b1a,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    toneMapped: false,
+  });
+  [-0.26, 0, 0.26].forEach((ang) => {
+    const flameCone = new THREE.Mesh(skillBurnConeGeo, skillBurnMat);
+    flameCone.position.set(Math.sin(ang) * 0.55, 0, Math.cos(ang) * 0.35);
+    flameCone.rotation.y = ang;
+    skillBurnGroup.add(flameCone);
+  });
+  root.add(skillBurnGroup);
+
+  const skillEclipseGroup = new THREE.Group();
+  skillEclipseGroup.visible = false;
+  const skillEclipseRingGeo = new THREE.RingGeometry(0.55, 1.05, 36);
+  skillEclipseRingGeo.rotateX(-Math.PI / 2);
+  const skillEclipseRingMat = new THREE.MeshBasicMaterial({
+    color: 0xe879f9,
+    transparent: true,
+    opacity: 0,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    toneMapped: false,
+  });
+  const skillEclipseRing = new THREE.Mesh(skillEclipseRingGeo, skillEclipseRingMat);
+  skillEclipseRing.position.y = 0.12;
+  skillEclipseGroup.add(skillEclipseRing);
+
+  const skillEclipsePillarGeo = new THREE.CylinderGeometry(0.32, 0.52, 7.5, 10, 1, true);
+  const skillEclipsePillarMat = new THREE.MeshBasicMaterial({
+    color: 0x38bdf8,
+    transparent: true,
+    opacity: 0,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    toneMapped: false,
+  });
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+    const pillar = new THREE.Mesh(skillEclipsePillarGeo, skillEclipsePillarMat);
+    pillar.position.set(Math.cos(a) * 3.1, 3.75, Math.sin(a) * 3.1);
+    skillEclipseGroup.add(pillar);
+  }
+  root.add(skillEclipseGroup);
+
+  disposables.push(
+    skillBuffGeo,
+    skillBuffMat,
+    skillSlowGeo,
+    skillSlowMat,
+    skillBurnConeGeo,
+    skillBurnMat,
+    skillEclipseRingGeo,
+    skillEclipseRingMat,
+    skillEclipsePillarGeo,
+    skillEclipsePillarMat,
+  );
 
   return {
     root,
@@ -5135,7 +6240,7 @@ export function createJotanaCharacter(maxAnisotropy: number): CharacterControlle
       const hasAnyWings = wingTier > 0;
       const hasHalo = hasWingEffect(gear.alas, 'aureola');
       const hasPentagram = hasWingEffect(gear.alas, 'pentagrama');
-      const hasReptilianEyes = hasWingEffect(gear.alas, 'ojos_reptil');
+      const hasLightBlueEyes = hasWingEffect(gear.alas, 'ojos_celestes');
 
       wingsMount.visible = hasAnyWings;
       wingsMount.position.y = wingTier === 1 ? -0.02 : wingTier === 2 ? 0.0 : 0.01;
@@ -5155,28 +6260,68 @@ export function createJotanaCharacter(maxAnisotropy: number): CharacterControlle
       auraParticles.visible = hasPentagram;
       wingFlapPoints.visible = hasAnyWings;
 
-      headMesh.material = hasReptilianEyes ? reptilianFaceMat : normalFaceMat;
+      headMesh.material = hasLightBlueEyes ? lightBlueEyesFaceMat : normalFaceMat;
 
       const cascoStyle = gear.casco?.visualStyle;
       const isPurpleCap = cascoStyle === 'purple_speed_cap';
       const isBlackHood = cascoStyle === 'black_skull_hood';
-      const isSteelHelm = Boolean(gear.casco) && !isPurpleCap && !isBlackHood;
+      const isFuturisticHelm = cascoStyle === 'futuristic_helmet';
+      const isArthurCrown =
+        cascoStyle === 'arthur_gold_crown' || cascoStyle === 'royal_crown_percent';
+      const isCrimsonCrown = cascoStyle === 'imperial_crimson_crown';
+      const isAnyCrown = isArthurCrown || isCrimsonCrown;
+      const isSteelHelm =
+        Boolean(gear.casco) &&
+        !isPurpleCap &&
+        !isBlackHood &&
+        !isFuturisticHelm &&
+        !isAnyCrown;
       isWearingBlackHood = isBlackHood;
 
       helmGroup.visible = isSteelHelm;
       capGroup.visible = isPurpleCap;
       hoodHeadGroup.visible = isBlackHood;
       hoodShoulderGroup.visible = isBlackHood;
+      futuristicHelmGroup.visible = isFuturisticHelm;
+      arthurCrownGroup.visible = isArthurCrown;
+      crimsonCrownGroup.visible = isCrimsonCrown;
 
-      upperHairGroup.visible = !gear.casco;
+      upperHairGroup.visible = !gear.casco || isAnyCrown;
       napeHairGroup.visible = isSteelHelm;
       capHairGroup.visible = isPurpleCap;
 
-      // Raise halo slightly when wearing the tall pointed black hood so it floats cleanly above the peak
-      haloGroup.position.y = isBlackHood ? 0.64 : 0.56;
+      // Turn Elid's entire hair silky metallic silver when wearing either Royal Crown!
+      if (isAnyCrown) {
+        if (hairMat.map !== silverHairTex) {
+          hairMat.map = silverHairTex;
+          hairMat.roughness = 0.28;
+          hairMat.metalness = 0.3;
+          hairMat.emissive.setHex(0xd8e2f0);
+          hairMat.emissiveIntensity = 0.16;
+          hairMat.needsUpdate = true;
+        }
+      } else if (hairMat.map !== hairTex) {
+        hairMat.map = hairTex;
+        hairMat.roughness = 0.36;
+        hairMat.metalness = 0.08;
+        hairMat.emissive.setHex(0x240614);
+        hairMat.emissiveIntensity = 0.16;
+        hairMat.needsUpdate = true;
+      }
+
+      // Raise halo slightly when wearing tall headgear or imperial crown
+      haloGroup.position.y = isBlackHood
+        ? 0.64
+        : isCrimsonCrown
+          ? 0.65
+          : isFuturisticHelm || isArthurCrown
+            ? 0.61
+            : 0.56;
 
       const hasPechera = Boolean(gear.pechera);
-      pecheraGroup.visible = hasPechera;
+      const isFuturisticPechera = gear.pechera?.visualStyle === 'futuristic_chest';
+      pecheraGroup.visible = hasPechera && !isFuturisticPechera;
+      futuristicPecheraGroup.visible = isFuturisticPechera;
       necklaceGroup.visible = Boolean(gear.collar);
       neckHasSubtleGlow = Boolean(gear.collar);
       if (gear.collar) {
@@ -5314,22 +6459,46 @@ export function createJotanaCharacter(maxAnisotropy: number): CharacterControlle
       applyManillaItem(manillaLeft, gear.anillo1);
       applyManillaItem(manillaRight, gear.anillo2);
 
-      // Tuck loose cloth blouse & puffed sleeves underneath when fitted steel Pechera armor is equipped
+      // Tuck loose cloth blouse & puffed sleeves underneath when Pechera armor is equipped
+      // Also hide medieval cloth skirt & leather sash when wearing futuristic chest or greaves for a clean sci-fi silhouette
+      const isFuturisticGuantes = gear.guantes?.visualStyle === 'futuristic_gloves';
+      const isFuturisticGrebas = gear.grebas?.visualStyle === 'futuristic_greaves';
+      const isFuturisticBotas = gear.botas?.visualStyle === 'futuristic_boots';
+
       baseClothDrapeGroup.visible = !hasPechera;
       baseSleevePuffLeft.visible = !hasPechera;
       baseSleevePuffRight.visible = !hasPechera;
-      guanteLeft.forearm.visible = hasGuantes;
-      guanteLeft.handGuard.visible = hasGuantes;
-      guanteRight.forearm.visible = hasGuantes;
-      guanteRight.handGuard.visible = hasGuantes;
-      grebaLeft.thigh.visible = Boolean(gear.grebas);
-      grebaLeft.kneeGuard.visible = Boolean(gear.grebas);
-      grebaRight.thigh.visible = Boolean(gear.grebas);
-      grebaRight.kneeGuard.visible = Boolean(gear.grebas);
-      botaLeft.cuffGroup.visible = Boolean(gear.botas);
-      botaLeft.bootSabaton.visible = Boolean(gear.botas);
-      botaRight.cuffGroup.visible = Boolean(gear.botas);
-      botaRight.bootSabaton.visible = Boolean(gear.botas);
+      skirtGroup.visible = !isFuturisticPechera && !isFuturisticGrebas;
+      beltGroup.visible = !isFuturisticPechera;
+
+      guanteLeft.forearm.visible = hasGuantes && !isFuturisticGuantes;
+      guanteLeft.handGuard.visible = hasGuantes && !isFuturisticGuantes;
+      guanteRight.forearm.visible = hasGuantes && !isFuturisticGuantes;
+      guanteRight.handGuard.visible = hasGuantes && !isFuturisticGuantes;
+      futuristicGuanteLeft.forearm.visible = isFuturisticGuantes;
+      futuristicGuanteLeft.handGuard.visible = isFuturisticGuantes;
+      futuristicGuanteRight.forearm.visible = isFuturisticGuantes;
+      futuristicGuanteRight.handGuard.visible = isFuturisticGuantes;
+
+      const hasGrebas = Boolean(gear.grebas);
+      grebaLeft.thigh.visible = hasGrebas && !isFuturisticGrebas;
+      grebaLeft.kneeGuard.visible = hasGrebas && !isFuturisticGrebas;
+      grebaRight.thigh.visible = hasGrebas && !isFuturisticGrebas;
+      grebaRight.kneeGuard.visible = hasGrebas && !isFuturisticGrebas;
+      futuristicGrebaLeft.thigh.visible = isFuturisticGrebas;
+      futuristicGrebaLeft.kneeGuard.visible = isFuturisticGrebas;
+      futuristicGrebaRight.thigh.visible = isFuturisticGrebas;
+      futuristicGrebaRight.kneeGuard.visible = isFuturisticGrebas;
+
+      const hasBotas = Boolean(gear.botas);
+      botaLeft.cuffGroup.visible = hasBotas && !isFuturisticBotas;
+      botaLeft.bootSabaton.visible = hasBotas && !isFuturisticBotas;
+      botaRight.cuffGroup.visible = hasBotas && !isFuturisticBotas;
+      botaRight.bootSabaton.visible = hasBotas && !isFuturisticBotas;
+      futuristicBotaLeft.cuffGroup.visible = isFuturisticBotas;
+      futuristicBotaLeft.bootSabaton.visible = isFuturisticBotas;
+      futuristicBotaRight.cuffGroup.visible = isFuturisticBotas;
+      futuristicBotaRight.bootSabaton.visible = isFuturisticBotas;
 
       equippedArma1 = gear.arma1;
       equippedArma2 = gear.arma2;
@@ -5346,17 +6515,26 @@ export function createJotanaCharacter(maxAnisotropy: number): CharacterControlle
             ? gear.arma2
             : null;
       activeBowRig = null;
+      bowMeshGroup = null;
       handArrowGroup = null;
+      arma1MeshGroup = null;
+      arma2MeshGroup = null;
       rifleGroup = null;
       rifleMuzzleMarker = null;
       rifleInHand = false;
       rifleReadyTimer = 0;
+      bowReadyTimer = 0;
       nextRifleShotMode = 0;
+      sheatheAnim = null;
 
       // Dispose previous weapon meshes & glow VFX before rebuilding
       weapon1Mount.clear();
       weapon2Mount.clear();
       rifleHolsterMount.clear();
+      backWeapon1Mount.clear();
+      backWeapon2Mount.clear();
+      backBowMount.clear();
+      backShieldMount.clear();
       activeWeaponGlows.length = 0;
       weaponDisposables.forEach((d) => d.dispose());
       weaponDisposables.length = 0;
@@ -5364,7 +6542,7 @@ export function createJotanaCharacter(maxAnisotropy: number): CharacterControlle
       if (equippedBow) {
         const bowGems = getItemSocketedGems(equippedBow);
         // Authentic Two-Handed Archery Layout:
-        // LEFT HAND (weapon2Mount) holds the Recurve Bow
+        // LEFT HAND (weapon2Mount) holds the Recurve Bow when in combat, or slung on back out of combat
         // RIGHT HAND (weapon1Mount) holds the Arrow to draw the string
         const builtBow = createWeaponMesh(
           'archer_bow',
@@ -5378,7 +6556,7 @@ export function createJotanaCharacter(maxAnisotropy: number): CharacterControlle
           shieldPentagramTex,
           weaponDisposables,
         );
-        weapon2Mount.add(builtBow.group);
+        bowMeshGroup = builtBow.group;
         activeBowRig = builtBow.bowRig;
         if (builtBow.glow) activeWeaponGlows.push(builtBow.glow);
 
@@ -5391,8 +6569,14 @@ export function createJotanaCharacter(maxAnisotropy: number): CharacterControlle
         );
         weapon1Mount.add(rightHandArrow);
         handArrowGroup = rightHandArrow;
+
+        if (combatHolsterTimer > 0) {
+          attachBackWeaponsToHand();
+        } else {
+          attachBackWeaponsToBack();
+        }
       } else if (equippedRifle) {
-        // Runic Rifle starts holstered snugly at Elid's waist until she attacks!
+        // Runic Rifle starts holstered snugly at Elid's waist hip until she attacks!
         const builtRifle = createWeaponMesh(
           'gunner_rifle',
           steelMat,
@@ -5412,6 +6596,7 @@ export function createJotanaCharacter(maxAnisotropy: number): CharacterControlle
         rifleMuzzleMarker = marker;
         rifleHolsterMount.add(builtRifle.group);
         rifleInHand = false;
+        backWeaponsInHand = false;
         if (builtRifle.glow) activeWeaponGlows.push(builtRifle.glow);
       } else {
         if (gear.arma1) {
@@ -5427,7 +6612,10 @@ export function createJotanaCharacter(maxAnisotropy: number): CharacterControlle
             shieldPentagramTex,
             weaponDisposables,
           );
-          weapon1Mount.add(built1.group);
+          arma1MeshGroup = built1.group;
+          if (!isBackHolsterableStyle(gear.arma1.visualStyle)) {
+            weapon1Mount.add(built1.group);
+          }
           if (built1.glow) activeWeaponGlows.push(built1.glow);
         }
 
@@ -5444,15 +6632,21 @@ export function createJotanaCharacter(maxAnisotropy: number): CharacterControlle
             shieldPentagramTex,
             weaponDisposables,
           );
-          if (
-            gear.arma2.visualStyle === 'oak_shield' ||
-            gear.arma2.visualStyle === 'tank_tower_shield'
-          ) {
-            built2.group.rotation.y = Math.PI;
-            built2.group.position.x = -0.05;
+          arma2MeshGroup = built2.group;
+          if (!isBackHolsterableStyle(gear.arma2.visualStyle)) {
+            weapon2Mount.add(built2.group);
           }
-          weapon2Mount.add(built2.group);
           if (built2.glow) activeWeaponGlows.push(built2.glow);
+        }
+
+        if (hasAnyBackHolsterableWeapon()) {
+          if (combatHolsterTimer > 0) {
+            attachBackWeaponsToHand();
+          } else {
+            attachBackWeaponsToBack();
+          }
+        } else {
+          backWeaponsInHand = false;
         }
       }
     },
@@ -5484,7 +6678,12 @@ export function createJotanaCharacter(maxAnisotropy: number): CharacterControlle
       }
 
       if (equippedBow) {
-        bowReadyTimer = 1.65;
+        sheatheAnim = null;
+        combatHolsterTimer = OUT_OF_COMBAT_SHEATHE_DELAY;
+        if (!backWeaponsInHand) {
+          attachBackWeaponsToHand();
+        }
+        bowReadyTimer = 1.85;
         // Instant bow shot: rapid draw-and-release animation + immediate damage hit
         activeAttack = {
           type: 'weapon',
@@ -5513,10 +6712,12 @@ export function createJotanaCharacter(maxAnisotropy: number): CharacterControlle
 
       if (equippedRifle) {
         // Shot 1: Two-Handed Rifle Aim -> Shot 2: Stylish One-Handed Shot!
+        sheatheAnim = null;
+        combatHolsterTimer = OUT_OF_COMBAT_SHEATHE_DELAY;
         const oneHanded = nextRifleShotMode === 1;
         nextRifleShotMode = oneHanded ? 0 : 1;
         lastRifleShotOneHanded = oneHanded;
-        rifleReadyTimer = 1.45;
+        rifleReadyTimer = OUT_OF_COMBAT_SHEATHE_DELAY;
         if (rifleGroup && !rifleInHand) {
           weapon1Mount.add(rifleGroup);
           rifleGroup.position.set(0, -0.03, 0.03);
@@ -5549,6 +6750,15 @@ export function createJotanaCharacter(maxAnisotropy: number): CharacterControlle
         return true;
       }
 
+      // Draw melee weapons / shield from back immediately when attacking!
+      if (hasAnyBackHolsterableWeapon()) {
+        sheatheAnim = null;
+        combatHolsterTimer = OUT_OF_COMBAT_SHEATHE_DELAY;
+        if (!backWeaponsInHand) {
+          attachBackWeaponsToHand();
+        }
+      }
+
       const combo = nextWeaponCombo;
       nextWeaponCombo = combo === 0 ? 1 : 0;
 
@@ -5573,7 +6783,7 @@ export function createJotanaCharacter(maxAnisotropy: number): CharacterControlle
         ? 'unarmed'
         : st === 'oak_shield' || st === 'tank_tower_shield'
           ? 'shield'
-          : st === 'knight_greatsword'
+          : st === 'knight_greatsword' || st === 'tank_greatsword'
             ? 'greatsword'
             : st === 'shadow_dagger'
               ? 'dagger'
@@ -5614,9 +6824,85 @@ export function createJotanaCharacter(maxAnisotropy: number): CharacterControlle
     isLastRifleShotOneHanded(): boolean {
       return lastRifleShotOneHanded;
     },
+    triggerSkill(
+      cast: ActiveSkillCast,
+      targetPos?: { x: number; y: number; z: number },
+    ): boolean {
+      // Draw weapons into hands when casting a combat skill
+      if (hasAnyBackHolsterableWeapon()) {
+        sheatheAnim = null;
+        combatHolsterTimer = OUT_OF_COMBAT_SHEATHE_DELAY;
+        if (!backWeaponsInHand) {
+          attachBackWeaponsToHand();
+        }
+        if (equippedBow) bowReadyTimer = 1.85;
+      } else if (equippedRifle && rifleGroup) {
+        sheatheAnim = null;
+        combatHolsterTimer = OUT_OF_COMBAT_SHEATHE_DELAY;
+        rifleReadyTimer = OUT_OF_COMBAT_SHEATHE_DELAY;
+        if (!rifleInHand) {
+          weapon1Mount.add(rifleGroup);
+          rifleGroup.position.set(0, -0.03, 0.03);
+          rifleGroup.rotation.set(0, 0, Math.PI);
+          rifleInHand = true;
+        }
+      }
+
+      activeSkillAnim = {
+        cast,
+        timer: 0,
+        duration:
+          cast.kind === 'eclipse_ultimate'
+            ? 1.15
+            : cast.kind === 'burn_triple'
+              ? 0.78
+              : cast.kind === 'slow'
+                ? 0.62
+                : 0.72,
+        hitFired: false,
+      };
+      if (targetPos) {
+        lastFacingAngle = Math.atan2(targetPos.x - lastWorldX, targetPos.z - lastWorldZ);
+      }
+      // Trigger ranged arrow/bullet visuals if archer or gunner uses an offensive skill
+      if (cast.kind !== 'buff_crit' && (equippedBow || equippedRifle)) {
+        const shots = cast.kind === 'burn_triple' ? 3 : 1;
+        const baseDist = targetPos
+          ? Math.max(2.5, Math.hypot(targetPos.x - lastWorldX, targetPos.z - lastWorldZ))
+          : 12.5;
+        const targetY = targetPos ? targetPos.y : lastWorldY + 1.25;
+        for (let s = 0; s < shots; s++) {
+          const spread = shots === 3 ? (s - 1) * (targetPos ? 0.11 : 0.22) : 0;
+          const a = lastFacingAngle + spread;
+          const tx =
+            s === 1 || shots === 1
+              ? targetPos
+                ? targetPos.x
+                : lastWorldX + Math.sin(a) * baseDist
+              : lastWorldX + Math.sin(a) * baseDist;
+          const tz =
+            s === 1 || shots === 1
+              ? targetPos
+                ? targetPos.z
+                : lastWorldZ + Math.cos(a) * baseDist
+              : lastWorldZ + Math.cos(a) * baseDist;
+          if (equippedBow) {
+            this.spawnArrowProjectile(tx, targetY, tz);
+          } else if (equippedRifle) {
+            this.spawnBulletProjectile(tx, targetY, tz);
+          }
+        }
+      }
+      return true;
+    },
     consumePendingHit(): PendingAttackHit | null {
       const hit = pendingHit;
       pendingHit = null;
+      return hit;
+    },
+    consumePendingSkillHit(): ActiveSkillCast | null {
+      const hit = pendingSkillHit;
+      pendingSkillHit = null;
       return hit;
     },
     spawnArrowProjectile(targetX: number, targetY: number, targetZ: number) {
@@ -6280,21 +7566,55 @@ export function createJotanaCharacter(maxAnisotropy: number): CharacterControlle
       if (bowReadyTimer > 0) {
         bowReadyTimer = Math.max(0, bowReadyTimer - dt);
       }
-      if (rifleReadyTimer > 0) {
+
+      // Keep weapons drawn while in active danger; wait OUT_OF_COMBAT_SHEATHE_DELAY seconds out of danger before sheathing!
+      if (params.inCombatDanger) {
+        if (backWeaponsInHand || rifleInHand) {
+          combatHolsterTimer = Math.max(combatHolsterTimer, 1.8);
+          if (rifleInHand) rifleReadyTimer = Math.max(rifleReadyTimer, 1.8);
+        }
+      } else if (combatHolsterTimer > 0 && !activeAttack && !activeSkillAnim) {
+        combatHolsterTimer = Math.max(0, combatHolsterTimer - dt);
+      }
+
+      if (rifleReadyTimer > 0 && !params.inCombatDanger && !activeAttack && !activeSkillAnim) {
         rifleReadyTimer = Math.max(0, rifleReadyTimer - dt);
-        if (rifleReadyTimer === 0 && !activeAttack?.isRifleShot) {
-          nextRifleShotMode = 0; // Next engagement opens with a 2-handed shot again!
-          if (rifleGroup && rifleInHand) {
-            rifleHolsterMount.add(rifleGroup);
-            rifleGroup.position.set(0, 0, 0);
-            rifleGroup.rotation.set(0, 0, 0);
-            rifleInHand = false;
-          }
+      }
+
+      // Trigger explicit sheathing animation once Elid is safely out of danger and cooldown expires
+      if (!activeAttack && !activeSkillAnim && !sheatheAnim && !params.inCombatDanger) {
+        if (rifleInHand && rifleReadyTimer === 0 && combatHolsterTimer === 0 && rifleGroup) {
+          nextRifleShotMode = 0;
+          sheatheAnim = {
+            timer: 0,
+            duration: 0.48,
+            transferred: false,
+            useRight: true,
+            useLeft: false,
+            isRifle: true,
+          };
+        } else if (backWeaponsInHand && combatHolsterTimer === 0 && hasAnyBackHolsterableWeapon()) {
+          const useRight = Boolean(
+            equippedBow ||
+              (equippedArma1 && isBackHolsterableStyle(equippedArma1.visualStyle)),
+          );
+          const useLeft = Boolean(
+            equippedBow ||
+              (equippedArma2 && isBackHolsterableStyle(equippedArma2.visualStyle)),
+          );
+          sheatheAnim = {
+            timer: 0,
+            duration: 0.58,
+            transferred: false,
+            useRight,
+            useLeft,
+            isRifle: false,
+          };
         }
       }
 
       let bowDrawAmount = 0;
-      let showHandArrow = true;
+      let showHandArrow = Boolean(equippedBow && backWeaponsInHand);
       let showNockedArrow = false;
 
       if (activeAttack) {
@@ -6872,6 +8192,89 @@ export function createJotanaCharacter(maxAnisotropy: number): CharacterControlle
         if (p >= 1) {
           activeAttack = null;
         }
+      } else if (activeSkillAnim) {
+        // ===================================================================
+        // DISTINCT 3D SKILL ANIMATIONS & VFX (4 UNIQUE SIGNATURES!)
+        // ===================================================================
+        activeSkillAnim.timer += dt;
+        const sp = Math.min(1, activeSkillAnim.timer / activeSkillAnim.duration);
+        const kind = activeSkillAnim.cast.kind;
+        const triggerAt = kind === 'eclipse_ultimate' ? 0.42 : 0.3;
+
+        if (!activeSkillAnim.hitFired && sp >= triggerAt) {
+          activeSkillAnim.hitFired = true;
+          pendingSkillHit = activeSkillAnim.cast;
+        }
+
+        if (kind === 'buff_crit') {
+          // Skill 1: Heroic Golden Precision Rally — weapon/arms raised + ascending golden aura
+          const lift = Math.sin(sp * Math.PI);
+          chestBone.rotation.x = -0.18 * lift;
+          leftShoulderBone.rotation.x = -2.35 * lift;
+          rightShoulderBone.rotation.x = -2.35 * lift;
+          leftShoulderBone.rotation.z = -0.45 * lift;
+          rightShoulderBone.rotation.z = 0.45 * lift;
+          leftElbowBone.rotation.x = -0.35 * lift;
+          rightElbowBone.rotation.x = -0.35 * lift;
+
+          skillBuffRing.visible = true;
+          skillBuffRing.position.y = 0.25 + sp * 1.95;
+          skillBuffRing.scale.setScalar(0.85 + sp * 1.45);
+          skillBuffRing.rotation.z = elapsed * 5.0;
+          skillBuffMat.opacity = Math.sin(sp * Math.PI) * 0.95;
+        } else if (kind === 'slow') {
+          // Skill 2: Cryo Frost Wave — sweeping lunge releasing expanding ice ring
+          const wave = Math.sin(sp * Math.PI);
+          spineBone.rotation.y = THREE.MathUtils.lerp(-0.65, 0.72, sp);
+          chestBone.rotation.x = 0.24 * wave;
+          rightShoulderBone.rotation.x = -1.55 * wave;
+          leftShoulderBone.rotation.x = -1.25 * wave;
+          rightShoulderBone.rotation.z = 0.55 * wave;
+
+          skillSlowWave.visible = true;
+          skillSlowWave.position.set(0, 0.22, 0.35 + sp * 4.2);
+          skillSlowWave.scale.setScalar(0.65 + sp * 3.1);
+          skillSlowMat.opacity = (1 - sp) * 0.92;
+        } else if (kind === 'burn_triple') {
+          // Skill 3: Blazing Triple Flame Barrage — acrobatic spinning leap + 3 fire fan cones!
+          const jumpArc = Math.sin(sp * Math.PI);
+          rootBone.position.y = 0.88 + jumpArc * 0.52;
+          rig.rotation.y = sp * Math.PI * 2;
+          leftShoulderBone.rotation.x = -1.45;
+          rightShoulderBone.rotation.x = -1.45;
+          leftShoulderBone.rotation.z = -0.58;
+          rightShoulderBone.rotation.z = 0.58;
+
+          skillBurnGroup.visible = true;
+          skillBurnGroup.position.set(0, 1.15, 0.3 + sp * 4.6);
+          skillBurnGroup.scale.set(0.8 + sp * 1.4, 0.8 + sp * 0.7, 0.9 + sp * 2.2);
+          skillBurnMat.opacity = (1 - sp * 0.85) * 0.95;
+        } else if (kind === 'eclipse_ultimate') {
+          // Skill 4 (Reencarnación 3 Ultimate): Juicio del Eclipse — Seraphic Levitation + 4 Pillars + Shockwave!
+          const ascend = Math.sin(sp * Math.PI);
+          rootBone.position.y = 0.88 + ascend * 0.95;
+          chestBone.rotation.x = -0.22 * ascend;
+          leftShoulderBone.rotation.x = -0.45 * ascend;
+          rightShoulderBone.rotation.x = -0.45 * ascend;
+          leftShoulderBone.rotation.z = -1.48 * ascend;
+          rightShoulderBone.rotation.z = 1.48 * ascend;
+          leftElbowBone.rotation.x = -0.15;
+          rightElbowBone.rotation.x = -0.15;
+
+          skillEclipseGroup.visible = true;
+          skillEclipseRing.scale.setScalar(0.75 + sp * 5.6);
+          skillEclipseRing.rotation.z = -elapsed * 4.5;
+          skillEclipseRingMat.opacity = Math.sin(sp * Math.PI) * 0.96;
+
+          const pillarAlpha = sp > 0.25 ? Math.sin(((sp - 0.25) / 0.75) * Math.PI) : 0;
+          skillEclipsePillarMat.opacity = Math.max(0, pillarAlpha * 0.9);
+          skillEclipseGroup.rotation.y = elapsed * 2.4;
+        }
+
+        if (sp >= 1) {
+          activeSkillAnim = null;
+          rig.rotation.y = 0;
+        }
       } else if (equippedBow && bowReadyTimer > 0) {
         // Smooth archer combat-ready stance between consecutive rapid shots (arrow stays nocked on string!)
         const readyBlend = Math.min(1, bowReadyTimer / 0.45);
@@ -6914,8 +8317,66 @@ export function createJotanaCharacter(maxAnisotropy: number): CharacterControlle
           leftShoulderBone.rotation.z = THREE.MathUtils.lerp(leftShoulderBone.rotation.z, -0.22, readyBlend);
           leftElbowBone.rotation.x = THREE.MathUtils.lerp(leftElbowBone.rotation.x, -0.4, readyBlend);
         }
+      } else if (sheatheAnim) {
+        // Explicit Reach-Back / Hip-Holster Sheathing Animation after leaving combat danger!
+        sheatheAnim.timer += dt;
+        const sp = Math.min(1, sheatheAnim.timer / sheatheAnim.duration);
+        const reach = sp < 0.52 ? smoothstep01(0, 0.52, sp) : 1 - smoothstep01(0.52, 1, sp);
+
+        if (!sheatheAnim.transferred && sp >= 0.52) {
+          sheatheAnim.transferred = true;
+          if (sheatheAnim.isRifle && rifleGroup && rifleInHand) {
+            rifleHolsterMount.add(rifleGroup);
+            rifleGroup.position.set(0, 0, 0);
+            rifleGroup.rotation.set(0, 0, 0);
+            rifleInHand = false;
+          } else if (!sheatheAnim.isRifle && backWeaponsInHand) {
+            attachBackWeaponsToBack();
+          }
+        }
+
+        if (sheatheAnim.isRifle) {
+          // Smooth hip-holster motion to right waist
+          rightShoulderBone.rotation.x = THREE.MathUtils.lerp(rightShoulderBone.rotation.x, 0.24, reach);
+          rightShoulderBone.rotation.z = THREE.MathUtils.lerp(rightShoulderBone.rotation.z, 0.34, reach);
+          rightElbowBone.rotation.x = THREE.MathUtils.lerp(rightElbowBone.rotation.x, -0.62, reach);
+          spineBone.rotation.y = THREE.MathUtils.lerp(spineBone.rotation.y, 0.14, reach);
+        } else {
+          // Smooth heroic reach-over-shoulder motion to mount weapons/bow/shield onto her back!
+          if (sheatheAnim.useRight) {
+            rightShoulderBone.rotation.x = THREE.MathUtils.lerp(rightShoulderBone.rotation.x, -2.32, reach);
+            rightShoulderBone.rotation.y = THREE.MathUtils.lerp(rightShoulderBone.rotation.y, -0.35, reach);
+            rightShoulderBone.rotation.z = THREE.MathUtils.lerp(rightShoulderBone.rotation.z, 0.42, reach);
+            rightElbowBone.rotation.x = THREE.MathUtils.lerp(rightElbowBone.rotation.x, -1.28, reach);
+            rightWristBone.rotation.x = THREE.MathUtils.lerp(rightWristBone.rotation.x, 0.28, reach);
+          }
+          if (sheatheAnim.useLeft) {
+            leftShoulderBone.rotation.x = THREE.MathUtils.lerp(leftShoulderBone.rotation.x, -2.32, reach);
+            leftShoulderBone.rotation.y = THREE.MathUtils.lerp(leftShoulderBone.rotation.y, 0.35, reach);
+            leftShoulderBone.rotation.z = THREE.MathUtils.lerp(leftShoulderBone.rotation.z, -0.42, reach);
+            leftElbowBone.rotation.x = THREE.MathUtils.lerp(leftElbowBone.rotation.x, -1.28, reach);
+            leftWristBone.rotation.x = THREE.MathUtils.lerp(leftWristBone.rotation.x, 0.28, reach);
+          }
+          chestBone.rotation.x = THREE.MathUtils.lerp(chestBone.rotation.x, 0.09, reach);
+          if (sheatheAnim.useRight && !sheatheAnim.useLeft) {
+            spineBone.rotation.y = THREE.MathUtils.lerp(spineBone.rotation.y, -0.18, reach);
+          } else if (sheatheAnim.useLeft && !sheatheAnim.useRight) {
+            spineBone.rotation.y = THREE.MathUtils.lerp(spineBone.rotation.y, 0.18, reach);
+          }
+        }
+        showHandArrow = Boolean(equippedBow && backWeaponsInHand && !sheatheAnim.transferred);
+
+        if (sp >= 1) {
+          sheatheAnim = null;
+        }
       } else {
-        // Regal Upright Staff Carry Pose when holding a Mage Staff by its center (not swinging like a sword!)
+        // Regal Upright Staff Carry Pose vs Heroic Combat-Ready Sword/Dagger Carry Pose (ONLY while drawn in hand!)
+        const isBlade1 =
+          backWeaponsInHand &&
+          (equippedArma1?.visualStyle === 'steel_sword' ||
+            equippedArma1?.visualStyle === 'knight_greatsword' ||
+            equippedArma1?.visualStyle === 'tank_greatsword' ||
+            equippedArma1?.visualStyle === 'shadow_dagger');
         if (equippedArma1?.visualStyle === 'mage_staff') {
           rightShoulderBone.rotation.x = THREE.MathUtils.damp(
             rightShoulderBone.rotation.x,
@@ -6923,10 +8384,28 @@ export function createJotanaCharacter(maxAnisotropy: number): CharacterControlle
             12,
             dt,
           );
-          rightShoulderBone.rotation.z = THREE.MathUtils.damp(rightShoulderBone.rotation.z, 0.22, 12, dt);
+          rightShoulderBone.rotation.z = THREE.MathUtils.damp(rightShoulderBone.rotation.z, 0.24, 12, dt);
           rightElbowBone.rotation.x = THREE.MathUtils.damp(rightElbowBone.rotation.x, -0.48, 12, dt);
           rightWristBone.rotation.x = THREE.MathUtils.damp(rightWristBone.rotation.x, 0.24, 12, dt);
+        } else if (isBlade1) {
+          rightShoulderBone.rotation.x = THREE.MathUtils.damp(
+            rightShoulderBone.rotation.x,
+            0.06 + Math.sin(elapsed * 2.2) * 0.025,
+            12,
+            dt,
+          );
+          rightShoulderBone.rotation.z = THREE.MathUtils.damp(rightShoulderBone.rotation.z, 0.36, 12, dt);
+          rightElbowBone.rotation.x = THREE.MathUtils.damp(rightElbowBone.rotation.x, -0.36, 12, dt);
+          rightWristBone.rotation.x = THREE.MathUtils.damp(rightWristBone.rotation.x, 0.1, 12, dt);
+          rightWristBone.rotation.z = THREE.MathUtils.damp(rightWristBone.rotation.z, -0.14, 12, dt);
         }
+
+        const isBlade2 =
+          backWeaponsInHand &&
+          (equippedArma2?.visualStyle === 'steel_sword' ||
+            equippedArma2?.visualStyle === 'knight_greatsword' ||
+            equippedArma2?.visualStyle === 'tank_greatsword' ||
+            equippedArma2?.visualStyle === 'shadow_dagger');
         if (equippedArma2?.visualStyle === 'mage_staff') {
           leftShoulderBone.rotation.x = THREE.MathUtils.damp(
             leftShoulderBone.rotation.x,
@@ -6934,9 +8413,20 @@ export function createJotanaCharacter(maxAnisotropy: number): CharacterControlle
             12,
             dt,
           );
-          leftShoulderBone.rotation.z = THREE.MathUtils.damp(leftShoulderBone.rotation.z, -0.22, 12, dt);
+          leftShoulderBone.rotation.z = THREE.MathUtils.damp(leftShoulderBone.rotation.z, -0.24, 12, dt);
           leftElbowBone.rotation.x = THREE.MathUtils.damp(leftElbowBone.rotation.x, -0.48, 12, dt);
           leftWristBone.rotation.x = THREE.MathUtils.damp(leftWristBone.rotation.x, 0.24, 12, dt);
+        } else if (isBlade2) {
+          leftShoulderBone.rotation.x = THREE.MathUtils.damp(
+            leftShoulderBone.rotation.x,
+            0.06 + Math.sin(elapsed * 2.2) * 0.025,
+            12,
+            dt,
+          );
+          leftShoulderBone.rotation.z = THREE.MathUtils.damp(leftShoulderBone.rotation.z, -0.36, 12, dt);
+          leftElbowBone.rotation.x = THREE.MathUtils.damp(leftElbowBone.rotation.x, -0.36, 12, dt);
+          leftWristBone.rotation.x = THREE.MathUtils.damp(leftWristBone.rotation.x, 0.1, 12, dt);
+          leftWristBone.rotation.z = THREE.MathUtils.damp(leftWristBone.rotation.z, 0.14, 12, dt);
         }
       }
 
@@ -7204,6 +8694,25 @@ export function createJotanaCharacter(maxAnisotropy: number): CharacterControlle
         const sR = manillaRight.baseSpriteScale * (0.94 + Math.sin(elapsed * 3.1 + 1.9) * 0.06);
         manillaRight.glowSprite.scale.set(sR, sR, 1);
       }
+
+      // Persistent subtle golden orbit aura while Skill 1 (+20% Crit Buff) is active
+      if (!activeSkillAnim) {
+        skillSlowWave.visible = false;
+        skillBurnGroup.visible = false;
+        skillEclipseGroup.visible = false;
+        if (params.critBuffActive) {
+          skillBuffRing.visible = true;
+          skillBuffRing.position.y = 0.28 + Math.sin(elapsed * 3.4) * 0.14;
+          skillBuffRing.scale.setScalar(1.05 + Math.sin(elapsed * 4.5) * 0.08);
+          skillBuffRing.rotation.z = elapsed * 2.8;
+          skillBuffMat.opacity = 0.65;
+        } else {
+          skillBuffRing.visible = false;
+        }
+      }
+
+      // Gentle cool ice-white LED tactical shimmer on Futuristic Aegis Vanguardia armor
+      iceLedMat.emissiveIntensity = 1.48 + Math.sin(elapsed * 2.4) * 0.16;
 
       // Animate Lv. 4..45 glowing weapon plasma auras, embers & Lv. 45 electric lightning arcs
       for (let i = 0; i < activeWeaponGlows.length; i++) {

@@ -5,6 +5,7 @@ import {
   ItemStats,
   PermanentStats,
   PlayableClassId,
+  SubclassId,
 } from '../types/game';
 
 export interface ClassTrialDefinition {
@@ -264,10 +265,120 @@ export function isTrialLoanerWeapon(item?: GameItem | null): boolean {
   return Boolean(item && TRIAL_LOANER_WEAPON_IDS.has(item.id));
 }
 
+export interface SubclassTrialDefinition {
+  subclassId: SubclassId;
+  parentClass: PlayableClassId;
+  displayName: string;
+  shortRole: string;
+  tagline: string;
+  unlockSummary: string;
+  questTitle: string;
+  questDescription: string;
+  enemyName: string;
+  monsterLevel: number;
+  enemyAccentHex: number;
+  targetKills: number;
+  rewardGold: number;
+  rewardStats: ItemStats;
+  accentTextClass: string;
+  accentBorderClass: string;
+  accentBgClass: string;
+}
+
+export const SUBCLASS_TRIALS: Record<SubclassId, SubclassTrialDefinition> = {
+  caballero_escudero: {
+    subclassId: 'caballero_escudero',
+    parentClass: 'caballero',
+    displayName: 'Paladín del Juramento',
+    shortRole: 'Espada + Escudo',
+    tagline: 'Habilita Doble Mano: empuña una Espada en una mano y un Escudo en la otra.',
+    unlockSummary: 'Desbloquea Espada + Escudo simultáneos (incluye escudos de Tanque).',
+    questTitle: 'Juramento del Baluarte',
+    questDescription:
+      'Misión secundaria exclusiva de Caballero. Cruza el portal de la Cripta de Pruebas y derrota a 4 Guardias del Bastión (Nv. 10) para dominar el combate de Espada y Escudo.',
+    enemyName: 'Guardia del Bastión',
+    monsterLevel: 10,
+    enemyAccentHex: 0x38bdf8,
+    targetKills: 4,
+    rewardGold: 35000,
+    rewardStats: { def: 24, hp: 120, atk: 14 },
+    accentTextClass: 'text-sky-300',
+    accentBorderClass: 'border-sky-400/60',
+    accentBgClass: 'bg-sky-950/45',
+  },
+  caballero_dual: {
+    subclassId: 'caballero_dual',
+    parentClass: 'caballero',
+    displayName: 'Maestro de Hojas Gemelas',
+    shortRole: 'Doble Espada',
+    tagline: 'Habilita Doble Espada: empuña dos espadas o dagas al mismo tiempo.',
+    unlockSummary: 'Desbloquea Doble Espada en ambas manos para un daño cuerpo a cuerpo letal.',
+    questTitle: 'Danza de las Dos Hojas',
+    questDescription:
+      'Misión secundaria exclusiva de Caballero. Entra a la Cripta de Pruebas y vence a 4 Duelistas Espectrales (Nv. 10) para despertar el arte de las Hojas Gemelas.',
+    enemyName: 'Duelista Espectral',
+    monsterLevel: 10,
+    enemyAccentHex: 0xf43f5e,
+    targetKills: 4,
+    rewardGold: 35000,
+    rewardStats: { atk: 30, vel: 20, hp: 70 },
+    accentTextClass: 'text-rose-300',
+    accentBorderClass: 'border-rose-400/60',
+    accentBgClass: 'bg-rose-950/45',
+  },
+  tanque_coloso: {
+    subclassId: 'tanque_coloso',
+    parentClass: 'tanque',
+    displayName: 'Titán de la Espada',
+    shortRole: 'Gran Espada + Escudo',
+    tagline: 'Permite al Tanque empuñar Espadas de Caballero y Grandes Espadas de Tanque junto a su escudo.',
+    unlockSummary: 'Desbloquea Espadas de Caballero y Grandes Espadas de Tanque en mano principal + Escudo.',
+    questTitle: 'Forja del Coloso',
+    questDescription:
+      'Misión secundaria exclusiva de Tanque. Ingresa a la Cripta de Pruebas y abate a 4 Colosos de Acero (Nv. 10) para dominar las Grandes Espadas junto a tu escudo.',
+    enemyName: 'Coloso de Acero',
+    monsterLevel: 10,
+    enemyAccentHex: 0x0ea5e9,
+    targetKills: 4,
+    rewardGold: 38000,
+    rewardStats: { atk: 28, hp: 140, def: 20 },
+    accentTextClass: 'text-cyan-300',
+    accentBorderClass: 'border-cyan-400/60',
+    accentBgClass: 'bg-cyan-950/45',
+  },
+};
+
+export function getSubclassesForClass(classId: CharacterClassId): SubclassTrialDefinition[] {
+  return Object.values(SUBCLASS_TRIALS).filter((sc) => sc.parentClass === classId);
+}
+
+export function getSubclassDisplayName(subclassId?: SubclassId | null): string {
+  if (!subclassId) return '';
+  return SUBCLASS_TRIALS[subclassId]?.displayName ?? '';
+}
+
 export function createQuestFromClass(classId: PlayableClassId): ClassQuestState {
   const def = CLASS_TRIALS[classId];
   return {
     classId,
+    monsterLevel: 1,
+    enemyAccentHex: def.enemyAccentHex,
+    title: def.questTitle,
+    enemyName: def.enemyName,
+    progress: 0,
+    target: def.targetKills,
+    rewardGold: def.rewardGold,
+    rewardStats: { ...def.rewardStats },
+  };
+}
+
+export function createQuestFromSubclass(subclassId: SubclassId): ClassQuestState {
+  const def = SUBCLASS_TRIALS[subclassId];
+  return {
+    classId: def.parentClass,
+    subclassId,
+    monsterLevel: def.monsterLevel,
+    enemyAccentHex: def.enemyAccentHex,
     title: def.questTitle,
     enemyName: def.enemyName,
     progress: 0,

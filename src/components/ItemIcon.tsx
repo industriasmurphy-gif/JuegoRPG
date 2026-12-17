@@ -199,6 +199,266 @@ export function ItemIcon({ visualStyle, slot, className = 'w-7 h-7' }: ItemIconP
     );
   }
 
+  if (visualStyle === 'arthur_gold_crown' || visualStyle === 'royal_crown_percent') {
+    return (
+      <svg viewBox="0 0 36 36" fill="none" className={className} aria-hidden="true">
+        {/* Pure 24K royal gold radiance */}
+        <circle cx="18" cy="19" r="12.5" fill="#FBBF24" fillOpacity="0.18" />
+        {/* Pure sculpted gold filigree open crown (Corona del Rey Arturo) */}
+        <path
+          d="M7 25.5L5.2 12.2L10.5 19.2L13.5 11.2L18 16.5L22.5 11.2L25.5 19.2L30.8 12.2L29 25.5H7Z"
+          fill="#D97706"
+          stroke="#FEF08A"
+          strokeWidth="1.2"
+          strokeLinejoin="round"
+        />
+        {/* Tall ornate central fleur-de-lis pure gold crest */}
+        <path
+          d="M14.2 21C14 15.8 15.5 11.5 18 7.5C20.5 11.5 22 15.8 21.8 21Z"
+          fill="#FBBF24"
+          stroke="#FEF9C3"
+          strokeWidth="1.2"
+          strokeLinejoin="round"
+        />
+        {/* Curling baroque scrollwork side petals */}
+        <path
+          d="M14.5 18.8C11.5 17.8 11 14 13.4 13.8C14.8 13.7 15.2 15.5 14.5 16.8"
+          stroke="#FDE68A"
+          strokeWidth="1.35"
+          strokeLinecap="round"
+        />
+        <path
+          d="M21.5 18.8C24.5 17.8 25 14 22.6 13.8C21.2 13.7 20.8 15.5 21.5 16.8"
+          stroke="#FDE68A"
+          strokeWidth="1.35"
+          strokeLinecap="round"
+        />
+        {/* Double embossed pure gold base band & medallions */}
+        <rect x="6.5" y="23.2" width="23" height="5.2" rx="1.5" fill="#F59E0B" stroke="#FEF08A" strokeWidth="1.2" />
+        <line x1="7.5" y1="26.8" x2="28.5" y2="26.8" stroke="#92400E" strokeWidth="1.1" />
+        <circle cx="18" cy="25" r="1.8" fill="#FEF08A" stroke="#B45309" strokeWidth="0.7" />
+        <circle cx="11.2" cy="25" r="1.4" fill="#FDE68A" stroke="#B45309" strokeWidth="0.6" />
+        <circle cx="24.8" cy="25" r="1.4" fill="#FDE68A" stroke="#B45309" strokeWidth="0.6" />
+      </svg>
+    );
+  }
+
+  if (visualStyle === 'imperial_crimson_crown') {
+    return (
+      <svg viewBox="0 0 36 36" fill="none" className={className} aria-hidden="true">
+        {/* Imperial crimson & gold glow */}
+        <circle cx="18" cy="19.5" r="12.5" fill="#DC2626" fillOpacity="0.16" />
+        {/* Plush crimson velvet inner dome */}
+        <path
+          d="M8 23.5C8.6 15.2 12.6 12.2 18 12.2C23.4 12.2 27.4 15.2 28 23.5H8Z"
+          fill="#B91C1C"
+          stroke="#7F1D1D"
+          strokeWidth="0.9"
+        />
+        {/* Golden imperial arches curving over the red velvet */}
+        <path
+          d="M7.5 22.5C6.8 14.2 10.6 9.5 14.8 10.2C16.6 10.5 17.5 12 18 13.4C18.5 12 19.4 10.5 21.2 10.2C25.4 9.5 29.2 14.2 28.5 22.5"
+          stroke="#F59E0B"
+          strokeWidth="2.2"
+          strokeLinecap="round"
+        />
+        <path
+          d="M13 22.5C12.2 14.8 14.8 10.8 18 13.2C21.2 10.8 23.8 14.8 23 22.5"
+          stroke="#FBBF24"
+          strokeWidth="1.9"
+          strokeLinecap="round"
+        />
+        {/* White pearls along the gold arches */}
+        <circle cx="9.6" cy="12.2" r="1.05" fill="#FFFFFF" />
+        <circle cx="13.2" cy="10.4" r="1.05" fill="#FFFFFF" />
+        <circle cx="22.8" cy="10.4" r="1.05" fill="#FFFFFF" />
+        <circle cx="26.4" cy="12.2" r="1.05" fill="#FFFFFF" />
+        {/* Top golden orb & Maltese cross */}
+        <circle cx="18" cy="11.2" r="2" fill="#F59E0B" stroke="#FEF08A" strokeWidth="0.8" />
+        <path d="M18 4.4V9.4M15.8 6.6H20.2" stroke="#FEF08A" strokeWidth="1.7" strokeLinecap="round" />
+        {/* Wide golden circlet with braided trim + rubies & sapphires */}
+        <rect x="6.5" y="22.4" width="23" height="6.4" rx="1.5" fill="#F59E0B" stroke="#FEF08A" strokeWidth="1.2" />
+        <line x1="7.2" y1="23.8" x2="28.8" y2="23.8" stroke="#92400E" strokeWidth="0.9" strokeDasharray="1.5 1.2" />
+        <line x1="7.2" y1="27.5" x2="28.8" y2="27.5" stroke="#92400E" strokeWidth="0.9" strokeDasharray="1.5 1.2" />
+        <rect x="16.1" y="24.5" width="3.8" height="2.4" rx="0.6" fill="#DC2626" stroke="#FEE2E2" strokeWidth="0.6" />
+        <circle cx="11.6" cy="25.7" r="1.35" fill="#1D4ED8" stroke="#BFDBFE" strokeWidth="0.6" />
+        <circle cx="24.4" cy="25.7" r="1.35" fill="#1D4ED8" stroke="#BFDBFE" strokeWidth="0.6" />
+      </svg>
+    );
+  }
+
+  if (
+    visualStyle === 'skill_book_crit' ||
+    visualStyle === 'skill_book_slow' ||
+    visualStyle === 'skill_book_burn'
+  ) {
+    const isCrit = visualStyle === 'skill_book_crit';
+    const isSlow = visualStyle === 'skill_book_slow';
+    const coverFill = isCrit ? '#3B230A' : isSlow ? '#0D2940' : '#431407';
+    const borderColor = isCrit ? '#FBBF24' : isSlow ? '#38BDF8' : '#FB923C';
+    const runeColor = isCrit ? '#FEF08A' : isSlow ? '#BAE6FD' : '#FDBA74';
+
+    return (
+      <svg viewBox="0 0 36 36" fill="none" className={className} aria-hidden="true">
+        {/* Book aura */}
+        <circle cx="18" cy="18" r="13" fill={borderColor} fillOpacity="0.14" />
+        {/* Spine & leather cover */}
+        <rect
+          x="7.5"
+          y="5.5"
+          width="21"
+          height="25"
+          rx="2.6"
+          fill={coverFill}
+          stroke={borderColor}
+          strokeWidth="1.5"
+        />
+        {/* Spine vertical ridge */}
+        <line x1="11.5" y1="6.2" x2="11.5" y2="29.8" stroke={borderColor} strokeWidth="1.2" opacity="0.75" />
+        {/* White parchment page edge */}
+        <path d="M27.5 8.5V27.5" stroke="#F8FAFC" strokeWidth="1.6" strokeLinecap="round" opacity="0.8" />
+        {/* Golden clasp */}
+        <rect x="26" y="16" width="3.5" height="4" rx="1" fill="#F59E0B" stroke="#FEF08A" strokeWidth="0.8" />
+        {/* Skill Rune Crest */}
+        {isCrit ? (
+          <path
+            d="M19.5 11.5L21 16L25.5 17.5L21 19L19.5 23.5L18 19L13.5 17.5L18 16L19.5 11.5Z"
+            fill={runeColor}
+            stroke="#F59E0B"
+            strokeWidth="0.9"
+            strokeLinejoin="round"
+          />
+        ) : isSlow ? (
+          <g stroke={runeColor} strokeWidth="1.5" strokeLinecap="round">
+            <line x1="19.5" y1="11.5" x2="19.5" y2="24.5" />
+            <line x1="13.8" y1="14.8" x2="25.2" y2="21.2" />
+            <line x1="25.2" y1="14.8" x2="13.8" y2="21.2" />
+            <circle cx="19.5" cy="18" r="2.2" fill="#0EA5E9" stroke="#E0F2FE" strokeWidth="1" />
+          </g>
+        ) : (
+          <path
+            d="M19.5 11C22.4 13.8 24 16.5 23.8 19.6C23.6 22.4 21.8 24.4 19.5 24.4C17 24.4 15.2 22.4 15.2 19.8C15.2 17.6 16.5 15.6 17.8 14.3C17.8 15.8 18.6 16.6 19.4 16.6C19 14.6 19 12.6 19.5 11Z"
+            fill={runeColor}
+            stroke="#F97316"
+            strokeWidth="1.1"
+            strokeLinejoin="round"
+          />
+        )}
+      </svg>
+    );
+  }
+
+  if (visualStyle === 'futuristic_helmet') {
+    return (
+      <svg viewBox="0 0 36 36" fill="none" className={className} aria-hidden="true">
+        {/* Matte titanium enclosed helmet shell */}
+        <path
+          d="M9 19C9 11.5 13 7 18 7C23 7 27 11.5 27 19L25 27L18 29.5L11 27L9 19Z"
+          fill="#334155"
+          stroke="#94A3B8"
+          strokeWidth="1.3"
+          strokeLinejoin="round"
+        />
+        {/* Smoked tactical visor */}
+        <path
+          d="M10.5 16.5C13 14.5 23 14.5 25.5 16.5L24.5 21C21.5 22 14.5 22 11.5 21L10.5 16.5Z"
+          fill="#0B1322"
+          stroke="#64748B"
+          strokeWidth="0.9"
+        />
+        {/* Crisp ice-white LED brow & cheek strips */}
+        <path d="M11.5 14.5Q18 12.2 24.5 14.5" stroke="#E8F6FF" strokeWidth="1.7" strokeLinecap="round" />
+        <path d="M13 24.5H23" stroke="#1E293B" strokeWidth="1.5" strokeLinecap="round" />
+        <circle cx="9.2" cy="18.5" r="1.1" fill="#E8F6FF" />
+        <circle cx="26.8" cy="18.5" r="1.1" fill="#E8F6FF" />
+      </svg>
+    );
+  }
+
+  if (visualStyle === 'futuristic_chest') {
+    return (
+      <svg viewBox="0 0 36 36" fill="none" className={className} aria-hidden="true">
+        {/* Carbon-hex undersuit & sleek flat-angled titanium cuirass */}
+        <path
+          d="M11 8L15 6.5H21L25 8L29.5 13.5L25.5 17.5V28.5H10.5V17.5L6.5 13.5L11 8Z"
+          fill="#263142"
+          stroke="#94A3B8"
+          strokeWidth="1.3"
+          strokeLinejoin="round"
+        />
+        {/* Unified flat-angled tactical chestplate & abs segments */}
+        <path d="M12.5 11.5H23.5L22 20H14L12.5 11.5Z" fill="#475569" stroke="#CBD5E1" strokeWidth="0.9" />
+        <rect x="14.5" y="21.5" width="7" height="2.2" rx="0.6" fill="#334155" />
+        <rect x="14.5" y="25" width="7" height="2.2" rx="0.6" fill="#334155" />
+        {/* Crisp ice-white clavicle & flank LED lines */}
+        <path d="M11.5 11.5L15.2 13.8M24.5 11.5L20.8 13.8" stroke="#E8F6FF" strokeWidth="1.6" strokeLinecap="round" />
+        <path d="M12 20.5L13.6 24M24 20.5L22.4 24" stroke="#E8F6FF" strokeWidth="1.3" strokeLinecap="round" />
+        <path d="M16 27.5H20" stroke="#E8F6FF" strokeWidth="1.3" strokeLinecap="round" />
+      </svg>
+    );
+  }
+
+  if (visualStyle === 'futuristic_gloves') {
+    return (
+      <svg viewBox="0 0 36 36" fill="none" className={className} aria-hidden="true">
+        {/* Armored futuristic forearm vambrace & glove */}
+        <path
+          d="M11.5 15V9.5H14.5V14H16.5V8H19.5V14H21.5V9.5H24.5V21.5L22.5 29H13.5L10.5 21V15H11.5Z"
+          fill="#334155"
+          stroke="#94A3B8"
+          strokeWidth="1.3"
+          strokeLinejoin="round"
+        />
+        {/* Titanium knuckle & wrist armor */}
+        <rect x="12" y="16" width="12" height="4" rx="1" fill="#475569" stroke="#CBD5E1" strokeWidth="0.8" />
+        {/* Ice-white LED forearm & knuckle accent */}
+        <path d="M14.5 18H21.5" stroke="#E8F6FF" strokeWidth="1.5" strokeLinecap="round" />
+        <path d="M18 22.5V27" stroke="#E8F6FF" strokeWidth="1.5" strokeLinecap="round" />
+      </svg>
+    );
+  }
+
+  if (visualStyle === 'futuristic_greaves') {
+    return (
+      <svg viewBox="0 0 36 36" fill="none" className={className} aria-hidden="true">
+        {/* Carbon-hex tactical trousers & contoured titanium thigh plates */}
+        <path
+          d="M10 7.5H26L25 29H19.5L18 18.5L16.5 29H11L10 7.5Z"
+          fill="#263142"
+          stroke="#94A3B8"
+          strokeWidth="1.3"
+          strokeLinejoin="round"
+        />
+        {/* Knee armor caps */}
+        <rect x="11.5" y="18.5" width="4.5" height="4.5" rx="1" fill="#475569" stroke="#CBD5E1" strokeWidth="0.8" />
+        <rect x="20" y="18.5" width="4.5" height="4.5" rx="1" fill="#475569" stroke="#CBD5E1" strokeWidth="0.8" />
+        {/* Ice-white LED side thigh strips */}
+        <path d="M12.2 11V16.5M23.8 11V16.5" stroke="#E8F6FF" strokeWidth="1.6" strokeLinecap="round" />
+        <path d="M12.5 19.5H15M21 19.5H23.5" stroke="#E8F6FF" strokeWidth="1.2" strokeLinecap="round" />
+      </svg>
+    );
+  }
+
+  if (visualStyle === 'futuristic_boots') {
+    return (
+      <svg viewBox="0 0 36 36" fill="none" className={className} aria-hidden="true">
+        {/* Futuristic armored combat boot & shin guard */}
+        <path
+          d="M13 7.5H22V21L28.5 24.5V28.5H11V22.5L13 19V7.5Z"
+          fill="#334155"
+          stroke="#94A3B8"
+          strokeWidth="1.3"
+          strokeLinejoin="round"
+        />
+        {/* Reinforced dark sole */}
+        <rect x="11" y="26.5" width="17.5" height="2.4" rx="0.8" fill="#1E293B" />
+        {/* Ice-white LED shin & ankle accent */}
+        <path d="M17.5 10.5V19" stroke="#E8F6FF" strokeWidth="1.6" strokeLinecap="round" />
+        <path d="M14.5 23.5H21.5" stroke="#E8F6FF" strokeWidth="1.4" strokeLinecap="round" />
+      </svg>
+    );
+  }
+
   if (slot === 'casco' || visualStyle === 'iron_helm') {
     return (
       <svg viewBox="0 0 36 36" fill="none" className={className} aria-hidden="true">
@@ -468,6 +728,29 @@ export function ItemIcon({ visualStyle, slot, className = 'w-7 h-7' }: ItemIconP
         <path d="M10 16L20 26" stroke="#FBBF24" strokeWidth="3" strokeLinecap="round" />
         <path d="M13 23L7 29" stroke="#7F1D1D" strokeWidth="3.2" strokeLinecap="round" />
         <circle cx="7" cy="29" r="2.2" fill="#FBBF24" />
+      </svg>
+    );
+  }
+
+  if (visualStyle === 'tank_greatsword') {
+    return (
+      <svg viewBox="0 0 36 36" fill="none" className={className} aria-hidden="true">
+        {/* Broad, heavy obsidian-steel Tank Greatsword blade */}
+        <path
+          d="M31.5 4.5L26 5.8L12.5 19.3L16.7 23.5L30.2 10L31.5 4.5Z"
+          fill="#1E293B"
+          stroke="#38BDF8"
+          strokeWidth="1.5"
+          strokeLinejoin="round"
+        />
+        {/* Glowing azure fuller core */}
+        <path d="M28 8L16.5 19.5" stroke="#7DD3FC" strokeWidth="2.1" strokeLinecap="round" />
+        {/* Wide stepped fortress crossguard */}
+        <path d="M8.5 15.5L20.5 27.5" stroke="#FBBF24" strokeWidth="3.8" strokeLinecap="round" />
+        <circle cx="14.5" cy="21.5" r="2.2" fill="#38BDF8" stroke="#F8FAFC" strokeWidth="0.9" />
+        {/* Reinforced heavy hilt & pommel */}
+        <path d="M12.2 23.8L6.5 29.5" stroke="#0F172A" strokeWidth="3.6" strokeLinecap="round" />
+        <circle cx="6.2" cy="29.8" r="2.5" fill="#FBBF24" stroke="#38BDF8" strokeWidth="0.9" />
       </svg>
     );
   }

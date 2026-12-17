@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { applyDefMitigation, getMonsterStatsForLevel, MAX_LEVEL } from '../data/leveling';
 import { CLASS_TRIALS } from '../data/quests';
 import { AttackType, GameItem, PlayableClassId } from '../types/game';
 import { CircleCollider, WorldPhysicsData } from './physics';
@@ -303,6 +304,7 @@ export interface TrialHitResult {
   rallyTriggered: boolean;
   droppedWeapon: GameItem | null;
   enemyName: string;
+  monsterLevel: number;
   hp: number;
   maxHp: number;
 }
@@ -321,8 +323,10 @@ export interface TrialRealmController {
   configureForTrial: (
     classId: PlayableClassId,
     remainingNeeded: number,
-    playerAtk: number,
+    monsterLevel: number,
     alreadyOwnsClassWeapon: boolean,
+    customEnemyName?: string,
+    customAccentHex?: number,
   ) => void;
   getNearestAliveEnemy: (
     px: number,
@@ -700,8 +704,11 @@ export function createTrialRealm(maxAnisotropy: number): TrialRealmController {
     };
   });
 
-  let currentEnemyName = 'Espectro del Juramento';
+  let currentEnemyName = 'Espectro del Juramento (Nv.1)';
   let currentAccentHex = 0xf43f5e;
+  let currentMonsterLevel = 1;
+  let currentEnemyAtk = getMonsterStatsForLevel(1, 'normal').atk;
+  let currentEnemyDef = getMonsterStatsForLevel(1, 'normal').def;
 
   const clampInsideArena = (x: number, z: number): [number, number] => {
     const r = Math.hypot(x, z);
@@ -770,22 +777,30 @@ export function createTrialRealm(maxAnisotropy: number): TrialRealmController {
     configureForTrial(
       classId: PlayableClassId,
       remainingNeeded: number,
-      playerAtk: number,
+      monsterLevel: number,
       alreadyOwnsClassWeapon: boolean,
+      customEnemyName?: string,
+      customAccentHex?: number,
     ) {
       activeClassId = classId;
       const def = CLASS_TRIALS[classId];
-      currentEnemyName = def.enemyName;
-      currentAccentHex = def.enemyAccentHex;
-      crystalMat.color.setHex(def.enemyAccentHex);
-      crystalMat.emissive.setHex(def.enemyAccentHex);
+      currentMonsterLevel = Math.max(1, Math.min(MAX_LEVEL, Math.floor(monsterLevel)));
+      const parityStats = getMonsterStatsForLevel(currentMonsterLevel, 'normal');
+      const baseEnemyName = customEnemyName ?? def.enemyName;
+      const accentHex = customAccentHex ?? def.enemyAccentHex;
+      currentEnemyName = `${baseEnemyName} (Nv.${currentMonsterLevel})`;
+      currentAccentHex = accentHex;
+      currentEnemyAtk = parityStats.atk;
+      currentEnemyDef = parityStats.def;
+      crystalMat.color.setHex(accentHex);
+      crystalMat.emissive.setHex(accentHex);
 
       pendingGroundLoot = null;
       lootGroup.visible = false;
       weaponDroppedThisTrial = alreadyOwnsClassWeapon;
 
-      // Scale HP gently so battles with Lv.15 gem swords still showcase the 5% retreat + group attack!
-      const scaledMaxHp = Math.max(def.enemyMaxHp, Math.round(playerAtk * 4.4));
+      // Exact character-level parity at the mission's FIXED monster level!
+      const scaledMaxHp = parityStats.hp;
       const countToSpawn = Math.max(0, Math.min(enemies.length, remainingNeeded));
 
       enemies.forEach((enemy, idx) => {
@@ -807,10 +822,10 @@ export function createTrialRealm(maxAnisotropy: number): TrialRealmController {
         enemy.group.scale.setScalar(1);
         enemy.group.position.set(enemy.homeX, 0, enemy.homeZ);
         enemy.bodyPivot.scale.setScalar(1);
-        enemy.coreMat.color.setHex(def.enemyAccentHex);
-        enemy.coreMat.emissive.setHex(def.enemyAccentHex);
-        enemy.ringMat.color.setHex(def.enemyAccentHex);
-        enemy.hitLight.color.setHex(def.enemyAccentHex);
+        enemy.coreMat.color.setHex(accentHex);
+        enemy.coreMat.emissive.setHex(accentHex);
+        enemy.ringMat.color.setHex(accentHex);
+        enemy.hitLight.color.setHex(accentHex);
         enemy.hitLight.intensity = 1.2;
       });
     },
@@ -863,13 +878,15 @@ export function createTrialRealm(maxAnisotropy: number): TrialRealmController {
           rallyTriggered: false,
           droppedWeapon: null,
           enemyName: currentEnemyName,
+          monsterLevel: currentMonsterLevel,
           hp: 0,
           maxHp: 1,
         };
       }
 
+      const mitigatedDamage = applyDefMitigation(damage, currentEnemyDef);
       const fivePercentHp = Math.max(1, Math.ceil(best.maxHp * 0.05));
-      let nextHp = Math.max(0, best.hp - damage);
+      let nextHp = Math.max(0, best.hp - mitigatedDamage);
       let rallyTriggered = false;
 
       // Smart 5% HP survival threshold: first time dropping to <= 5% HP, clamp to 5%, retreat slightly & rally ALL alive monsters to attack together!
@@ -926,6 +943,7 @@ export function createTrialRealm(maxAnisotropy: number): TrialRealmController {
         rallyTriggered,
         droppedWeapon,
         enemyName: currentEnemyName,
+        monsterLevel: currentMonsterLevel,
         hp: best.hp,
         maxHp: best.maxHp,
       };
@@ -1093,7 +1111,7 @@ export function createTrialRealm(maxAnisotropy: number): TrialRealmController {
 
           if (!e.strikeHitSent && distToPlayer <= 2.35) {
             e.strikeHitSent = true;
-            result.playerDamageTaken += 16;
+            result.playerDamageTaken += Math.round(currentEnemyAtk * 1.15);
             result.isGroupAttackHit = true;
           }
 
@@ -1155,7 +1173,7 @@ export function createTrialRealm(maxAnisotropy: number): TrialRealmController {
 
           if (!e.strikeHitSent && distToPlayer <= 2.55) {
             e.strikeHitSent = true;
-            result.playerDamageTaken += 12;
+            result.playerDamageTaken += currentEnemyAtk;
           }
 
           if (e.aiTimer <= 0) {

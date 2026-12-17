@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { applyDefMitigation, getMonsterStatsForLevel, MAX_LEVEL } from '../data/leveling';
 import { AttackType } from '../types/game';
 import { CircleCollider, WorldPhysicsData } from './physics';
 import { DimensionalPortalController, createDimensionalPortal } from './portalAndTrialRealm';
@@ -32,6 +33,7 @@ export interface RescueHitResult {
   hit: boolean;
   defeated: boolean;
   enemyName: string;
+  monsterLevel: number;
   hp: number;
   maxHp: number;
   remainingAlive: number;
@@ -42,7 +44,7 @@ export interface RescueArenaController {
   physics: WorldPhysicsData;
   returnPortal: DimensionalPortalController;
   allyHitMesh: THREE.Mesh;
-  configureForRescue: (playerAtk: number) => void;
+  configureForRescue: () => void;
   update: (
     dt: number,
     elapsed: number,
@@ -714,6 +716,13 @@ export function createRescueArena(maxAnisotropy: number): RescueArenaController 
   let allyWalkPhase = 0;
   let victoryDispatched = false;
 
+  // Fixed Level 5 parity monster stats for Rescue Arena (Ruinas de la Guardia Caída)
+  const RESCUE_MONSTER_LEVEL = 5;
+  const rescueParityStats = getMonsterStatsForLevel(RESCUE_MONSTER_LEVEL, 'normal');
+  const currentMonsterLevel = RESCUE_MONSTER_LEVEL;
+  const currentMonsterAtk = rescueParityStats.atk;
+  const currentMonsterDef = rescueParityStats.def;
+
   const physics: WorldPhysicsData = {
     arenaRadius,
     circles,
@@ -730,7 +739,7 @@ export function createRescueArena(maxAnisotropy: number): RescueArenaController 
     physics,
     returnPortal,
     allyHitMesh,
-    configureForRescue(playerAtk: number) {
+    configureForRescue() {
       allyX = 0;
       allyZ = -2.2;
       allyFacingYaw = 0;
@@ -742,10 +751,12 @@ export function createRescueArena(maxAnisotropy: number): RescueArenaController 
       victoryDispatched = false;
       rescueMarker.visible = false;
 
-      const scaledMaxHp = Math.max(240, Math.round(playerAtk * 3.4));
+      const scaledMaxHp = rescueParityStats.hp;
       monsters.forEach((m, i) => {
         const angle = (i / monstersTotal) * Math.PI * 2 + 0.35;
         const radius = 2.65 + (i % 2) * 0.35;
+        const baseName = monsterNames[i % monsterNames.length];
+        m.name = `${baseName} (Nv.${currentMonsterLevel})`;
         m.x = allyX + Math.cos(angle) * radius;
         m.z = allyZ + Math.sin(angle) * radius;
         m.orbitAngle = angle;
@@ -877,7 +888,8 @@ export function createRescueArena(maxAnisotropy: number): RescueArenaController 
               shieldImpactRecoil = 1.0;
               triggerShieldSparks();
             } else if (m.targetType === 'player' && distToTarget <= 2.45) {
-              playerDamage += 14 + Math.floor(Math.random() * 7);
+              const variance = 0.92 + Math.random() * 0.16;
+              playerDamage += Math.max(1, Math.round(currentMonsterAtk * variance));
             }
           }
 
@@ -1135,6 +1147,7 @@ export function createRescueArena(maxAnisotropy: number): RescueArenaController 
           hit: false,
           defeated: false,
           enemyName: '',
+          monsterLevel: currentMonsterLevel,
           hp: 0,
           maxHp: 1,
           remainingAlive,
@@ -1144,7 +1157,8 @@ export function createRescueArena(maxAnisotropy: number): RescueArenaController 
       // Attacking any monster immediately signals Aldric to take cover behind Elid!
       allyProtected = true;
 
-      target.hp = Math.max(0, target.hp - damage);
+      const mitigatedDamage = applyDefMitigation(damage, currentMonsterDef);
+      target.hp = Math.max(0, target.hp - mitigatedDamage);
       target.hitFlash = 1.0;
       target.recoil = 1.0;
 
@@ -1167,6 +1181,7 @@ export function createRescueArena(maxAnisotropy: number): RescueArenaController 
         hit: true,
         defeated,
         enemyName: target.name,
+        monsterLevel: currentMonsterLevel,
         hp: target.hp,
         maxHp: target.maxHp,
         remainingAlive,

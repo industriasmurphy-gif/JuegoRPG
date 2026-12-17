@@ -21,7 +21,64 @@ export type CharacterClassId =
 
 export type PlayableClassId = Exclude<CharacterClassId, 'sin_clase'>;
 
-export type WorldZone = 'cemetery' | 'trial_arena' | 'boss_arena' | 'rescue_arena';
+export type SubclassId = 'caballero_escudero' | 'caballero_dual' | 'tanque_coloso';
+
+export type WorldZone =
+  | 'cemetery'
+  | 'trial_arena'
+  | 'boss_arena'
+  | 'rescue_arena'
+  | 'reincarnation_arena';
+
+export type ReincarnationTier = 1 | 2 | 3;
+
+export type SkillSlotIndex = 1 | 2 | 3 | 4;
+
+export type SkillKind = 'buff_crit' | 'slow' | 'burn_triple' | 'eclipse_ultimate';
+
+export interface SkillDefinition {
+  id: string;
+  slotIndex: SkillSlotIndex;
+  classId: PlayableClassId | 'universal';
+  name: string;
+  shortLabel: string;
+  description: string;
+  cooldownSec: number;
+  durationSec?: number;
+  critBonusPct?: number;
+  slowPct?: number;
+  burnDurationSec?: number;
+  hitCount?: number;
+  damageMult?: number;
+  accentColor: string;
+  kind: SkillKind;
+  bookName?: string;
+}
+
+export interface ActiveSkillCast {
+  skillId: string;
+  slotIndex: SkillSlotIndex;
+  kind: SkillKind;
+  classId: PlayableClassId | 'universal';
+  name: string;
+  damageMult: number;
+  hitCount: number;
+  slowDurationSec?: number;
+  slowFactor?: number;
+  burnDurationSec?: number;
+  burnDamagePerTick?: number;
+  accentColor: string;
+  castTimestamp: number;
+}
+
+export interface ReincarnationHudState {
+  tier: ReincarnationTier;
+  wave: number;
+  totalWaves: number;
+  enemiesAlive: number;
+  waveTitle: string;
+  completed: boolean;
+}
 
 export type RescueMissionStatus = 'available' | 'accepted' | 'completed';
 
@@ -34,7 +91,7 @@ export interface RescueHudState {
 
 export type ItemRarity = 'comun' | 'raro' | 'epico' | 'mitico';
 
-export type WingEffectId = 'levitacion' | 'aureola' | 'pentagrama' | 'ojos_reptil';
+export type WingEffectId = 'levitacion' | 'aureola' | 'pentagrama' | 'ojos_celestes';
 
 export type AttackType = 'kick' | 'weapon';
 
@@ -48,6 +105,8 @@ export interface TargetNpcHudState {
   lastDamage: number;
   lastAttackLabel: string;
   isCrit: boolean;
+  slowedSec?: number;
+  burningSec?: number;
 }
 
 export type GemType =
@@ -90,6 +149,9 @@ export interface PermanentStats {
 
 export interface ClassQuestState {
   classId: PlayableClassId;
+  subclassId?: SubclassId;
+  monsterLevel?: number;
+  enemyAccentHex?: number;
   title: string;
   enemyName: string;
   progress: number;
@@ -114,6 +176,11 @@ export interface GameItem {
   socketedGem?: SocketedGem | null;
   effects?: WingEffectId[];
   requiredClass: CharacterClassId;
+  /** Special percentage multiplier bonus applied to ALL character stats (e.g. 15 = +15% to HP, SP, ATK, DEF, VEL, CRIT) */
+  statPercentBonus?: number;
+  /** Special consumable tome that permanently teaches one of the 3 active class skills */
+  itemType?: 'equipment' | 'skill_book';
+  teachesSkillId?: string;
 }
 
 export type EquippedGear = Record<EquipmentSlot, GameItem | null>;
@@ -140,6 +207,8 @@ export interface PlayerHudSnapshot {
   nearMerchant: boolean;
   nearClassMaster: boolean;
   nearMissionGiver: boolean;
+  nearTechVendor: boolean;
+  nearReincarnationNpc: ReincarnationTier | null;
   nearClassVendor: PlayableClassId | null;
   nearPortal: boolean;
   nearBossPortal: boolean;
@@ -149,6 +218,7 @@ export interface PlayerHudSnapshot {
   bossDefeated: boolean;
   bossDps: number;
   rescue?: RescueHudState;
+  reincarnation?: ReincarnationHudState;
   chestOpened: boolean;
   position: { x: number; y: number; z: number };
   targetNpc: TargetNpcHudState;

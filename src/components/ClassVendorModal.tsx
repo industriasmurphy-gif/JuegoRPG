@@ -1,13 +1,16 @@
 import { useState } from 'react';
-import { Check, Coins, Shield, Sparkles, Swords, X } from 'lucide-react';
+import { Check, Coins, Lock, Shield, Sparkles, Swords, X } from 'lucide-react';
 import { CLASS_VENDOR_CATALOGS, ClassShopOffer } from '../data/classShops';
 import { GEM_CATALOG, getCombinedGemBadgeClass, getItemSocketedGems, getTotalGemLevel } from '../data/gems';
-import { RARITY_META, SLOT_SHORT_LABELS } from '../data/items';
-import { GameItem, PlayableClassId } from '../types/game';
+import { RARITY_META, SLOT_SHORT_LABELS, getItemEquipLockReason } from '../data/items';
+import { getClassDisplayName } from '../data/quests';
+import { CharacterClassId, GameItem, PlayableClassId, SubclassId } from '../types/game';
 import { ItemIcon } from './ItemIcon';
 
 interface ClassVendorModalProps {
   classId: PlayableClassId | null;
+  characterClass: CharacterClassId;
+  subclass: SubclassId | null;
   gold: number;
   onClose: () => void;
   onBuyItem: (offer: ClassShopOffer, equipImmediately: boolean) => void;
@@ -15,6 +18,8 @@ interface ClassVendorModalProps {
 
 export function ClassVendorModal({
   classId,
+  characterClass,
+  subclass,
   gold,
   onClose,
   onBuyItem,
@@ -25,6 +30,7 @@ export function ClassVendorModal({
   if (!classId) return null;
 
   const catalog = CLASS_VENDOR_CATALOGS[classId];
+  const isMatchingClass = characterClass === classId;
   const activeOffers = section === 'armaduras' ? catalog.armorItems : catalog.weaponItems;
 
   const formatStats = (item: GameItem) => {
@@ -121,6 +127,17 @@ export function ClassVendorModal({
             </button>
           </div>
 
+          {!isMatchingClass && (
+            <div className="px-3 py-2 rounded-lg bg-rose-950/75 border border-rose-500/50 text-[11px] text-rose-100 flex items-center gap-2">
+              <Lock className="w-3.5 h-3.5 text-rose-300 shrink-0" />
+              <span>
+                {characterClass === 'sin_clase'
+                  ? `Aún no tienes clase. Elige ${catalog.className} con Valerius para poder equipar este arsenal (puedes comprarlo y guardarlo en tu Mochila).`
+                  : `Tu clase actual es ${getClassDisplayName(characterClass)}. Solo un ${catalog.className} puede equipar estas armas y armaduras.`}
+              </span>
+            </div>
+          )}
+
           {notice && (
             <div className="px-3 py-1.5 rounded-lg bg-emerald-950/90 border border-emerald-400/50 text-xs text-emerald-100 flex items-center justify-between gap-2">
               <span className="flex items-center gap-1.5 truncate">
@@ -143,6 +160,8 @@ export function ClassVendorModal({
           {activeOffers.map((offer) => {
             const { item } = offer;
             const canAfford = gold >= offer.price;
+            const itemLockReason = getItemEquipLockReason(item, characterClass, subclass);
+            const canEquipItem = !itemLockReason;
             const gems = getItemSocketedGems(item);
             const totalGemLv = getTotalGemLevel(item);
             const rarity = RARITY_META[item.rarity];
@@ -248,18 +267,24 @@ export function ClassVendorModal({
                   </button>
                   <button
                     type="button"
-                    disabled={!canAfford}
+                    disabled={!canAfford || !canEquipItem}
+                    title={itemLockReason ?? undefined}
                     onClick={() => {
                       onBuyItem(offer, true);
                       setNotice(`¡${item.name} comprado y equipado!`);
                     }}
-                    className={`min-h-[38px] rounded-lg text-[11px] font-bold border transition-transform active:scale-95 ${
-                      canAfford
-                        ? catalog.buttonClass
-                        : 'bg-slate-800/70 text-slate-500 border-slate-700 cursor-not-allowed'
+                    className={`min-h-[38px] rounded-lg text-[11px] font-bold border transition-transform active:scale-95 flex items-center justify-center gap-1 px-1.5 ${
+                      !canEquipItem
+                        ? 'bg-rose-950/60 text-rose-200 border-rose-500/45 cursor-not-allowed'
+                        : canAfford
+                          ? catalog.buttonClass
+                          : 'bg-slate-800/70 text-slate-500 border-slate-700 cursor-not-allowed'
                     }`}
                   >
-                    Comprar y Equipar
+                    {!canEquipItem && <Lock className="w-3 h-3 shrink-0" />}
+                    <span className="truncate">
+                      {canEquipItem ? 'Comprar y Equipar' : itemLockReason ?? `Solo ${catalog.className}`}
+                    </span>
                   </button>
                 </div>
               </div>

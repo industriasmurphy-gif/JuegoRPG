@@ -525,7 +525,7 @@ export function createSkinTexture(maxAnisotropy: number): THREE.CanvasTexture {
 
 export function createAnimeFaceTexture(
   maxAnisotropy: number,
-  reptilianEyes = false,
+  lightBlueEyes = false,
 ): THREE.CanvasTexture {
   const size = 512;
   const [canvas, ctx] = createConfiguredCanvas(size);
@@ -534,247 +534,229 @@ export function createAnimeFaceTexture(
   ctx.fillStyle = '#f2c29e';
   ctx.fillRect(0, 0, size, size);
 
-  const baseGrad = ctx.createRadialGradient(256, 256, 30, 256, 260, 178);
-  baseGrad.addColorStop(0, '#fde0c8');
-  baseGrad.addColorStop(0.62, '#f6caa8');
+  // Warm, healthy, softly lit peach-cream skin glow across the front face
+  const baseGrad = ctx.createRadialGradient(256, 260, 28, 256, 262, 186);
+  baseGrad.addColorStop(0, '#ffe4ce');
+  baseGrad.addColorStop(0.55, '#fad0b0');
   baseGrad.addColorStop(1, '#f2c29e');
   ctx.fillStyle = baseGrad;
   ctx.fillRect(0, 0, size, size);
 
-  // Soft rosy feminine cheek blush
-  const drawBlush = (bx: number, by: number, r = 30) => {
+  // Soft, youthful warm-peach cheek fullness & gentle rosy blush positioned on the front cheeks
+  const drawBlush = (bx: number, by: number, r = 24) => {
     const bg = ctx.createRadialGradient(bx, by, 2, bx, by, r);
-    bg.addColorStop(0, 'rgba(242, 114, 118, 0.34)');
-    bg.addColorStop(0.6, 'rgba(242, 114, 118, 0.14)');
-    bg.addColorStop(1, 'rgba(242, 114, 118, 0)');
+    bg.addColorStop(0, 'rgba(246, 132, 134, 0.34)');
+    bg.addColorStop(0.55, 'rgba(246, 138, 138, 0.14)');
+    bg.addColorStop(1, 'rgba(246, 138, 138, 0)');
     ctx.fillStyle = bg;
     ctx.beginPath();
-    ctx.ellipse(bx, by, r * 1.15, r * 0.78, 0, 0, Math.PI * 2);
+    ctx.ellipse(bx, by, r * 1.1, r * 0.82, 0, 0, Math.PI * 2);
     ctx.fill();
   };
-  drawBlush(194, 286, 28);
-  drawBlush(318, 286, 28);
+  drawBlush(208, 280, 24);
+  drawBlush(304, 280, 24);
 
-  // Subtle eyelid / socket shading
-  const drawSocket = (sx: number, sy: number) => {
-    const sg = ctx.createRadialGradient(sx, sy, 8, sx, sy, 34);
-    sg.addColorStop(0, reptilianEyes ? 'rgba(95, 62, 24, 0.28)' : 'rgba(176, 98, 86, 0.2)');
-    sg.addColorStop(1, 'rgba(176, 98, 86, 0)');
-    ctx.fillStyle = sg;
-    ctx.beginPath();
-    ctx.ellipse(sx, sy, 34, 23, 0, 0, Math.PI * 2);
-    ctx.fill();
-  };
-  drawSocket(210, 248);
-  drawSocket(302, 248);
+  // Subtle warm highlight on forehead & cheekbones for soft 3D fullness (no dark sunken sockets!)
+  const cheekGlowL = ctx.createRadialGradient(212, 274, 2, 212, 274, 18);
+  cheekGlowL.addColorStop(0, 'rgba(255, 244, 234, 0.36)');
+  cheekGlowL.addColorStop(1, 'rgba(255, 244, 234, 0)');
+  ctx.fillStyle = cheekGlowL;
+  ctx.beginPath();
+  ctx.arc(212, 274, 18, 0, Math.PI * 2);
+  ctx.fill();
 
-  // Expressive feminine anime eyes (normal luminous ruby-violet OR fierce golden-emerald reptilian eyes)
+  const cheekGlowR = ctx.createRadialGradient(300, 274, 2, 300, 274, 18);
+  cheekGlowR.addColorStop(0, 'rgba(255, 244, 234, 0.36)');
+  cheekGlowR.addColorStop(1, 'rgba(255, 244, 234, 0)');
+  ctx.fillStyle = cheekGlowR;
+  ctx.beginPath();
+  ctx.arc(300, 274, 18, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Expressive feminine anime eyes centered cleanly on the front face plane
   const drawEye = (ex: number, ey: number, isLeft: boolean) => {
     ctx.save();
     ctx.translate(ex, ey);
 
-    // Slightly almond-shaped feminine sclera
-    const scleraGrad = ctx.createLinearGradient(0, -17, 0, 17);
-    if (reptilianEyes) {
-      scleraGrad.addColorStop(0, '#c8d6a8');
-      scleraGrad.addColorStop(0.32, '#f5fae4');
-      scleraGrad.addColorStop(1, '#e8f0cf');
-    } else {
-      scleraGrad.addColorStop(0, '#d5d8ea');
-      scleraGrad.addColorStop(0.28, '#ffffff');
-      scleraGrad.addColorStop(1, '#f7f8ff');
-    }
+    // Bright, clean rounded-almond sclera (slightly narrower in UV X to counter spherical 2:1 stretch)
+    const scleraGrad = ctx.createLinearGradient(0, -16, 0, 16);
+    scleraGrad.addColorStop(0, '#e2e7f6');
+    scleraGrad.addColorStop(0.24, '#ffffff');
+    scleraGrad.addColorStop(1, '#fafcff');
     ctx.fillStyle = scleraGrad;
     ctx.beginPath();
-    ctx.ellipse(0, 0, 22, 16, isLeft ? -0.05 : 0.05, 0, Math.PI * 2);
+    ctx.ellipse(0, 0, 16.5, 16, isLeft ? -0.04 : 0.04, 0, Math.PI * 2);
     ctx.fill();
 
-    const irisX = isLeft ? 2 : -2;
+    const irisX = isLeft ? 1.5 : -1.5;
 
-    if (reptilianEyes) {
-      // Reptilian / Dragon-Serpent Golden-Amber & Venom-Emerald Iris
-      const repGrad = ctx.createRadialGradient(irisX, 1, 2, irisX, 0, 15.5);
-      repGrad.addColorStop(0, '#fff799');
-      repGrad.addColorStop(0.38, '#f5c418');
-      repGrad.addColorStop(0.74, '#92b814');
-      repGrad.addColorStop(1, '#20380a');
-      ctx.fillStyle = repGrad;
+    if (lightBlueEyes) {
+      // Luminous crystal light-blue feminine anime iris (Reencarnación 3)
+      const blueIrisGrad = ctx.createLinearGradient(0, -14, 0, 15);
+      blueIrisGrad.addColorStop(0, '#075985');
+      blueIrisGrad.addColorStop(0.32, '#0ea5e9');
+      blueIrisGrad.addColorStop(0.68, '#7dd3fc');
+      blueIrisGrad.addColorStop(1, '#e0f2fe');
+      ctx.fillStyle = blueIrisGrad;
       ctx.beginPath();
-      ctx.ellipse(irisX, 0.5, 13.5, 14.5, 0, 0, Math.PI * 2);
+      ctx.ellipse(irisX, 0.5, 9.8, 13.8, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // Fine radiating reptilian iris striations
-      ctx.strokeStyle = 'rgba(72, 48, 4, 0.42)';
-      ctx.lineWidth = 1.1;
-      for (let k = 0; k < 14; k++) {
-        const a = (k / 14) * Math.PI * 2;
-        ctx.beginPath();
-        ctx.moveTo(irisX + Math.cos(a) * 4.5, 0.5 + Math.sin(a) * 6);
-        ctx.lineTo(irisX + Math.cos(a) * 12.5, 0.5 + Math.sin(a) * 13.5);
-        ctx.stroke();
-      }
-
-      // Dark serpent limbal ring
-      ctx.strokeStyle = '#182406';
-      ctx.lineWidth = 2.4;
-      ctx.beginPath();
-      ctx.ellipse(irisX, 0.5, 13.5, 14.5, 0, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(12, 74, 110, 0.72)';
+      ctx.lineWidth = 1.6;
       ctx.stroke();
 
-      // Razor-sharp vertical reptilian slit pupil
-      ctx.fillStyle = '#070804';
+      ctx.fillStyle = '#082f49';
       ctx.beginPath();
-      ctx.moveTo(irisX, -13.2);
-      ctx.quadraticCurveTo(irisX + 3.8, 0.5, irisX, 14.0);
-      ctx.quadraticCurveTo(irisX - 3.8, 0.5, irisX, -13.2);
-      ctx.closePath();
+      ctx.ellipse(irisX, 1, 4.3, 6.6, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // Subtle glowing rim along slit edge
-      ctx.strokeStyle = 'rgba(255, 248, 165, 0.75)';
-      ctx.lineWidth = 1.0;
-      ctx.stroke();
+      // Luminous ice-blue lower iris crescent glow
+      ctx.fillStyle = 'rgba(224, 242, 254, 0.78)';
+      ctx.beginPath();
+      ctx.ellipse(irisX, 8.2, 5.0, 2.9, 0, 0, Math.PI * 2);
+      ctx.fill();
 
-      // Crisp specular glints (offset from vertical slit so slit reads unmistakably)
+      // Bright lively catchlights
       ctx.fillStyle = '#ffffff';
       ctx.beginPath();
-      ctx.arc(irisX - 6.2, -5.5, 3.2, 0, Math.PI * 2);
+      ctx.ellipse(isLeft ? -3.0 : -4.0, -5.0, 3.5, 4.3, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.beginPath();
-      ctx.arc(irisX + 5.6, 5.2, 1.9, 0, Math.PI * 2);
+      ctx.ellipse(isLeft ? 4.2 : 3.2, 5.5, 1.8, 2.2, 0, 0, Math.PI * 2);
       ctx.fill();
     } else {
-      // Normal feminine luminous crimson-violet anime iris
+      // Luminous warm ruby-violet feminine iris
       const irisGrad = ctx.createLinearGradient(0, -14, 0, 15);
-      irisGrad.addColorStop(0, '#2a0d2e');
-      irisGrad.addColorStop(0.36, '#7a1f5c');
-      irisGrad.addColorStop(0.72, '#d14380');
-      irisGrad.addColorStop(1, '#ffb3c9');
+      irisGrad.addColorStop(0, '#321038');
+      irisGrad.addColorStop(0.35, '#862464');
+      irisGrad.addColorStop(0.7, '#dc4c89');
+      irisGrad.addColorStop(1, '#ffbed2');
       ctx.fillStyle = irisGrad;
       ctx.beginPath();
-      ctx.ellipse(irisX, 0.5, 12.8, 14.2, 0, 0, Math.PI * 2);
+      ctx.ellipse(irisX, 0.5, 9.8, 13.8, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.strokeStyle = 'rgba(42, 10, 32, 0.75)';
-      ctx.lineWidth = 1.8;
+      ctx.strokeStyle = 'rgba(54, 14, 42, 0.65)';
+      ctx.lineWidth = 1.6;
       ctx.stroke();
 
-      ctx.fillStyle = '#180716';
+      ctx.fillStyle = '#1d091b';
       ctx.beginPath();
-      ctx.ellipse(irisX, 1, 5.6, 7.2, 0, 0, Math.PI * 2);
+      ctx.ellipse(irisX, 1, 4.4, 6.8, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // Lower crescent glow
-      ctx.fillStyle = 'rgba(255, 215, 232, 0.55)';
+      // Warm lower iris crescent glow
+      ctx.fillStyle = 'rgba(255, 224, 238, 0.62)';
       ctx.beginPath();
-      ctx.ellipse(irisX, 8.2, 6.2, 2.8, 0, 0, Math.PI * 2);
+      ctx.ellipse(irisX, 8.2, 4.8, 2.8, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // Sparkle highlights
+      // Bright lively catchlights
       ctx.fillStyle = '#ffffff';
       ctx.beginPath();
-      ctx.arc(isLeft ? -4.2 : -5.5, -5.2, 4.4, 0, Math.PI * 2);
+      ctx.ellipse(isLeft ? -3.0 : -4.0, -5.0, 3.4, 4.2, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.beginPath();
-      ctx.arc(isLeft ? 5.6 : 4.2, 5.6, 2.2, 0, Math.PI * 2);
+      ctx.ellipse(isLeft ? 4.2 : 3.2, 5.5, 1.7, 2.1, 0, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // Lush winged feminine upper eyeliner + outer eyelashes
-    ctx.strokeStyle = '#190b12';
-    ctx.lineWidth = 5.4;
+    // Soft curved feminine upper eyeliner + outer lashes
+    ctx.strokeStyle = '#251019';
+    ctx.lineWidth = 4.2;
     ctx.lineCap = 'round';
     ctx.beginPath();
     if (isLeft) {
-      ctx.moveTo(-25, -5);
-      ctx.quadraticCurveTo(-2, -20, 21, -4);
+      ctx.moveTo(-18.5, -4);
+      ctx.quadraticCurveTo(-1, -19, 15.5, -4);
     } else {
-      ctx.moveTo(-21, -4);
-      ctx.quadraticCurveTo(2, -20, 25, -5);
+      ctx.moveTo(-15.5, -4);
+      ctx.quadraticCurveTo(1, -19, 18.5, -4);
     }
     ctx.stroke();
 
     // Delicate outer eyelash flicks
-    ctx.lineWidth = 2.6;
+    ctx.lineWidth = 2.2;
     const lashDir = isLeft ? -1 : 1;
     ctx.beginPath();
-    ctx.moveTo(lashDir * 21, -6);
-    ctx.lineTo(lashDir * 28, -11);
-    ctx.moveTo(lashDir * 17, -11);
-    ctx.lineTo(lashDir * 23, -17);
+    ctx.moveTo(lashDir * 15.5, -6);
+    ctx.lineTo(lashDir * 21.0, -10.5);
+    ctx.moveTo(lashDir * 12.5, -11);
+    ctx.lineTo(lashDir * 17.5, -16);
     ctx.stroke();
 
-    // Soft lower lash line
-    ctx.strokeStyle = 'rgba(72, 28, 36, 0.52)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(-14, 15);
-    ctx.quadraticCurveTo(0, 18, 14, 15);
-    ctx.stroke();
-
-    // Double-eyelid crease line
-    ctx.strokeStyle = 'rgba(138, 72, 58, 0.48)';
+    // Very soft subtle lower lash accent
+    ctx.strokeStyle = 'rgba(98, 44, 52, 0.36)';
     ctx.lineWidth = 1.6;
     ctx.beginPath();
-    ctx.moveTo(-15, -18);
-    ctx.quadraticCurveTo(0, -23, 15, -17);
+    ctx.moveTo(-9.5, 15);
+    ctx.quadraticCurveTo(0, 17.5, 9.5, 15);
     ctx.stroke();
 
-    // Slender sculpted feminine eyebrows
-    ctx.strokeStyle = '#5e142d';
-    ctx.lineWidth = 3.2;
+    // Soft double-eyelid crease
+    ctx.strokeStyle = 'rgba(164, 98, 82, 0.36)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(-11, -18);
+    ctx.quadraticCurveTo(0, -22.5, 11, -17.5);
+    ctx.stroke();
+
+    // Softly arched natural feminine eyebrows
+    ctx.strokeStyle = '#681c36';
+    ctx.lineWidth = 2.8;
     ctx.beginPath();
     if (isLeft) {
-      ctx.moveTo(-22, -26);
-      ctx.quadraticCurveTo(-2, -32, 17, -23);
+      ctx.moveTo(-16.5, -25.5);
+      ctx.quadraticCurveTo(-1, -31.5, 13.5, -23.5);
     } else {
-      ctx.moveTo(-17, -23);
-      ctx.quadraticCurveTo(2, -32, 22, -26);
+      ctx.moveTo(-13.5, -23.5);
+      ctx.quadraticCurveTo(1, -31.5, 16.5, -25.5);
     }
     ctx.stroke();
 
     ctx.restore();
   };
 
-  drawEye(210, 248, true);
-  drawEye(302, 248, false);
+  drawEye(220, 250, true);
+  drawEye(292, 250, false);
 
-  // Delicate feminine nose highlight & tiny shadow
-  ctx.fillStyle = 'rgba(255, 245, 236, 0.44)';
+  // Soft delicate nose dot & tiny warm highlight (no harsh gaunt bridge line)
+  ctx.fillStyle = 'rgba(255, 246, 238, 0.42)';
   ctx.beginPath();
-  ctx.ellipse(256, 274, 3.2, 13, 0, 0, Math.PI * 2);
+  ctx.ellipse(256, 279, 2.8, 5.5, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  ctx.strokeStyle = 'rgba(165, 92, 68, 0.62)';
-  ctx.lineWidth = 2.0;
-  ctx.lineCap = 'round';
+  ctx.fillStyle = 'rgba(182, 114, 92, 0.46)';
   ctx.beginPath();
-  ctx.moveTo(256, 284);
-  ctx.lineTo(254, 291);
-  ctx.lineTo(258, 292.5);
-  ctx.stroke();
+  ctx.ellipse(256, 286.5, 2.4, 1.5, 0, 0, Math.PI * 2);
+  ctx.fill();
 
-  // Feminine glossy rose-coral lips
-  ctx.fillStyle = '#db6e79';
+  // Soft, warm, gently smiling rose-peach lips
+  const lipGrad = ctx.createLinearGradient(0, 304, 0, 319);
+  lipGrad.addColorStop(0, '#e47a84');
+  lipGrad.addColorStop(1, '#d86674');
+  ctx.fillStyle = lipGrad;
   ctx.beginPath();
-  ctx.moveTo(243, 316);
-  ctx.quadraticCurveTo(251, 311, 256, 314);
-  ctx.quadraticCurveTo(261, 311, 269, 316);
-  ctx.quadraticCurveTo(256, 326, 243, 316);
+  ctx.moveTo(245, 310);
+  ctx.quadraticCurveTo(251.5, 305.5, 256, 308);
+  ctx.quadraticCurveTo(260.5, 305.5, 267, 310);
+  ctx.quadraticCurveTo(256, 320.5, 245, 310);
   ctx.closePath();
   ctx.fill();
 
-  // Lip parting line & glossy highlight
-  ctx.strokeStyle = '#993948';
-  ctx.lineWidth = 1.9;
+  // Subtle warm smile line & soft glossy lip highlight
+  ctx.strokeStyle = 'rgba(148, 58, 72, 0.58)';
+  ctx.lineWidth = 1.5;
+  ctx.lineCap = 'round';
   ctx.beginPath();
-  ctx.moveTo(243, 316);
-  ctx.quadraticCurveTo(256, 319.5, 269, 316);
+  ctx.moveTo(245.5, 310);
+  ctx.quadraticCurveTo(256, 313.2, 266.5, 310);
   ctx.stroke();
 
-  ctx.fillStyle = 'rgba(255, 232, 238, 0.72)';
+  ctx.fillStyle = 'rgba(255, 238, 242, 0.68)';
   ctx.beginPath();
-  ctx.ellipse(254, 320.5, 5.5, 1.8, 0, 0, Math.PI * 2);
+  ctx.ellipse(255, 314.5, 4.4, 1.7, 0, 0, Math.PI * 2);
   ctx.fill();
 
   const texture = new THREE.CanvasTexture(canvas);
@@ -785,7 +767,7 @@ export function createAnimeFaceTexture(
 
 export function createHairTexture(
   maxAnisotropy: number,
-  palette: 'crimson' | 'purple' = 'crimson',
+  palette: 'crimson' | 'purple' | 'silver' = 'crimson',
 ): THREE.CanvasTexture {
   const size = 512;
   const [canvas, ctx] = createConfiguredCanvas(size);
@@ -797,6 +779,13 @@ export function createHairTexture(
     grad.addColorStop(0.35, '#7e22ce');
     grad.addColorStop(0.78, '#a855f7');
     grad.addColorStop(1, '#e9d5ff');
+  } else if (palette === 'silver') {
+    // Regal metallic platinum-silver straight hair (when wearing either Royal Crown)
+    grad.addColorStop(0, '#6e7788');
+    grad.addColorStop(0.24, '#9aa4b6');
+    grad.addColorStop(0.58, '#cdd6e4');
+    grad.addColorStop(0.86, '#e6edf6');
+    grad.addColorStop(1, '#f8fbff');
   } else {
     // Sleek glossy dark-wine / silky raven-crimson straight hair
     grad.addColorStop(0, '#1f0812');
@@ -820,11 +809,17 @@ export function createHairTexture(
           : isShadow
             ? 'rgba(40, 10, 88, 0.28)'
             : 'rgba(168, 85, 247, 0.14)'
-        : isHighlight
-          ? 'rgba(255, 214, 232, 0.22)'
-          : isShadow
-            ? 'rgba(18, 4, 12, 0.34)'
-            : 'rgba(150, 38, 82, 0.14)';
+        : palette === 'silver'
+          ? isHighlight
+            ? 'rgba(255, 255, 255, 0.42)'
+            : isShadow
+              ? 'rgba(71, 85, 105, 0.26)'
+              : 'rgba(203, 213, 225, 0.18)'
+          : isHighlight
+            ? 'rgba(255, 214, 232, 0.22)'
+            : isShadow
+              ? 'rgba(18, 4, 12, 0.34)'
+              : 'rgba(150, 38, 82, 0.14)';
     ctx.lineWidth = isHighlight ? 1.5 : 2.2;
     ctx.beginPath();
     ctx.moveTo(x, 0);
@@ -834,16 +829,30 @@ export function createHairTexture(
 
   // Smooth horizontal silk-sheen highlight band (straight anime hair luster)
   const shineTop = ctx.createLinearGradient(0, size * 0.2, 0, size * 0.34);
-  shineTop.addColorStop(0, 'rgba(255, 240, 250, 0)');
-  shineTop.addColorStop(0.5, palette === 'purple' ? 'rgba(245, 224, 255, 0.38)' : 'rgba(255, 225, 240, 0.34)');
-  shineTop.addColorStop(1, 'rgba(255, 240, 250, 0)');
+  shineTop.addColorStop(0, 'rgba(255, 248, 255, 0)');
+  shineTop.addColorStop(
+    0.5,
+    palette === 'purple'
+      ? 'rgba(245, 224, 255, 0.38)'
+      : palette === 'silver'
+        ? 'rgba(255, 255, 255, 0.55)'
+        : 'rgba(255, 225, 240, 0.34)',
+  );
+  shineTop.addColorStop(1, 'rgba(255, 248, 255, 0)');
   ctx.fillStyle = shineTop;
   ctx.fillRect(0, size * 0.2, size, size * 0.14);
 
   const shineMid = ctx.createLinearGradient(0, size * 0.52, 0, size * 0.64);
-  shineMid.addColorStop(0, 'rgba(255, 240, 250, 0)');
-  shineMid.addColorStop(0.5, palette === 'purple' ? 'rgba(245, 224, 255, 0.22)' : 'rgba(255, 210, 230, 0.2)');
-  shineMid.addColorStop(1, 'rgba(255, 240, 250, 0)');
+  shineMid.addColorStop(0, 'rgba(255, 248, 255, 0)');
+  shineMid.addColorStop(
+    0.5,
+    palette === 'purple'
+      ? 'rgba(245, 224, 255, 0.22)'
+      : palette === 'silver'
+        ? 'rgba(241, 245, 249, 0.36)'
+        : 'rgba(255, 210, 230, 0.2)',
+  );
+  shineMid.addColorStop(1, 'rgba(255, 248, 255, 0)');
   ctx.fillStyle = shineMid;
   ctx.fillRect(0, size * 0.52, size, size * 0.12);
 
@@ -1602,3 +1611,110 @@ export function createPortalVortexTexture(
   return texture;
 }
 
+export function createCarbonHexTexture(maxAnisotropy: number): THREE.CanvasTexture {
+  const size = 256;
+  const [canvas, ctx] = createConfiguredCanvas(size);
+
+  // Deep obsidian-graphite tactical undersuit base
+  ctx.fillStyle = '#12161f';
+  ctx.fillRect(0, 0, size, size);
+
+  // Subtle woven hexagonal tactical mesh cells (matches reference armor undersuit)
+  const hexR = 9;
+  const hexH = Math.sqrt(3) * hexR;
+  const stepX = hexR * 1.5;
+
+  for (let col = -1; col < size / stepX + 2; col++) {
+    for (let row = -1; row < size / hexH + 2; row++) {
+      const cx = col * stepX;
+      const cy = row * hexH + (col % 2 === 0 ? 0 : hexH * 0.5);
+
+      ctx.beginPath();
+      for (let k = 0; k < 6; k++) {
+        const a = (Math.PI / 3) * k;
+        const px = cx + Math.cos(a) * (hexR - 1.1);
+        const py = cy + Math.sin(a) * (hexR - 1.1);
+        if (k === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+
+      const grad = ctx.createLinearGradient(cx - hexR, cy - hexR, cx + hexR, cy + hexR);
+      grad.addColorStop(0, '#222938');
+      grad.addColorStop(0.55, '#171c26');
+      grad.addColorStop(1, '#0e1118');
+      ctx.fillStyle = grad;
+      ctx.fill();
+
+      ctx.strokeStyle = 'rgba(130, 152, 184, 0.2)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+  }
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(3, 3);
+  texture.anisotropy = maxAnisotropy;
+  return texture;
+}
+
+export function createFuturisticArmorTexture(maxAnisotropy: number): THREE.CanvasTexture {
+  const size = 256;
+  const [canvas, ctx] = createConfiguredCanvas(size);
+
+  // Matte brushed dark titanium-gunmetal gradient
+  const grad = ctx.createLinearGradient(0, 0, size, size);
+  grad.addColorStop(0, '#4a5568');
+  grad.addColorStop(0.38, '#2d3544');
+  grad.addColorStop(0.72, '#222834');
+  grad.addColorStop(1, '#394354');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+
+  // Fine directional brushed metal grain
+  for (let y = 0; y < size; y += 2) {
+    ctx.fillStyle = y % 4 === 0 ? 'rgba(226, 238, 255, 0.045)' : 'rgba(6, 10, 18, 0.09)';
+    ctx.fillRect(0, y, size, 1);
+  }
+
+  // Angular tactical ceramic panel bevel seams (N7 / sci-fi hard-surface lines)
+  ctx.strokeStyle = 'rgba(8, 12, 20, 0.68)';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(0, 56);
+  ctx.lineTo(84, 56);
+  ctx.lineTo(116, 88);
+  ctx.lineTo(256, 88);
+  ctx.moveTo(0, 178);
+  ctx.lineTo(140, 178);
+  ctx.lineTo(174, 144);
+  ctx.lineTo(256, 144);
+  ctx.stroke();
+
+  // Crisp subtle edge highlight beside panel seams
+  ctx.strokeStyle = 'rgba(224, 242, 254, 0.22)';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(0, 59);
+  ctx.lineTo(82, 59);
+  ctx.lineTo(114, 91);
+  ctx.lineTo(256, 91);
+  ctx.stroke();
+
+  // Subtle recessed micro-vents
+  ctx.fillStyle = 'rgba(10, 14, 22, 0.55)';
+  for (let i = 0; i < 4; i++) {
+    ctx.fillRect(22 + i * 14, 112, 8, 2.5);
+    ctx.fillRect(184 + i * 14, 208, 8, 2.5);
+  }
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.anisotropy = maxAnisotropy;
+  return texture;
+}

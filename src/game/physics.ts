@@ -1,4 +1,4 @@
-import { PlayableClassId } from '../types/game';
+import { PlayableClassId, ReincarnationTier } from '../types/game';
 
 export interface CircleCollider {
   id: string;
@@ -22,11 +22,13 @@ export interface WorldPhysicsData {
   arenaRadius: number;
   circles: CircleCollider[];
   boxes: BoxCollider[];
-  chestPosition: { x: number; z: number };
+  chestPosition?: { x: number; z: number };
   npcPosition: { x: number; z: number };
   merchantPosition: { x: number; z: number };
   classMasterPosition: { x: number; z: number };
   missionGiverPosition?: { x: number; z: number };
+  techVendorPosition?: { x: number; z: number };
+  reincarnationNpcPositions?: Array<{ tier: ReincarnationTier; x: number; z: number }>;
   classVendorPositions?: Array<{ classId: PlayableClassId; x: number; z: number }>;
   portalPosition: { x: number; y: number; z: number };
   bossPortalPosition?: { x: number; y: number; z: number };
