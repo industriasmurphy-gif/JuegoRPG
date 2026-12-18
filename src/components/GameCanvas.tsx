@@ -20,7 +20,7 @@ import {
   createSecretAltarAndPortal,
   createTrialRealm,
 } from '../game/portalAndTrialRealm';
-import type { PhotoStudioArenaController } from '../game/photoStudioArena';
+import type { PhotoStudioArenaController, StudioSubZone } from '../game/photoStudioArena';
 import type { createReincarnationArena } from '../game/reincarnationArena';
 import { createReincarnationNpc } from '../game/reincarnationNpc';
 import type { createRescueArena } from '../game/rescueArena';
@@ -73,6 +73,15 @@ interface GameCanvasProps {
   armorStandYaw: number;
   armorStandAutoSpin: boolean;
   studioCameraTarget?: 'player' | 'stand';
+  studioSubZone?: StudioSubZone;
+  onStudioSubZoneChange?: (next: StudioSubZone) => void;
+  captureStudioPhotoRef?: { current: ((label?: string) => boolean) | null };
+  studioVideoRecorderRef?: { current: StudioVideoRecorderHandle | null };
+  onStudioVideoSaved?: (info: {
+    filename: string;
+    durationSec: number;
+    format: 'mp4' | 'webm';
+  }) => void;
   onPortalInteract: () => void;
   onBossPortalInteract: () => void;
   onSecretAltarInteract: () => void;
@@ -101,6 +110,12 @@ interface GameCanvasProps {
   playerDef: number;
   moveSpeed: number;
   critChance: number;
+}
+
+export interface StudioVideoRecorderHandle {
+  start: (label?: string) => boolean;
+  stop: (discard?: boolean) => boolean;
+  isSupported: () => boolean;
 }
 
 type TrialRealmController = ReturnType<typeof createTrialRealm>;
@@ -156,6 +171,11 @@ export function GameCanvas({
   armorStandYaw,
   armorStandAutoSpin,
   studioCameraTarget = 'player',
+  studioSubZone = 'stand_zone',
+  onStudioSubZoneChange,
+  captureStudioPhotoRef,
+  studioVideoRecorderRef,
+  onStudioVideoSaved,
   onPortalInteract,
   onBossPortalInteract,
   onSecretAltarInteract,
@@ -215,6 +235,9 @@ export function GameCanvas({
   const armorStandYawRef = useRef(armorStandYaw);
   const armorStandAutoSpinRef = useRef(armorStandAutoSpin);
   const studioCameraTargetRef = useRef<'player' | 'stand'>(studioCameraTarget);
+  const studioSubZoneRef = useRef<StudioSubZone>(studioSubZone);
+  const onStudioSubZoneChangeRef = useRef(onStudioSubZoneChange);
+  const onStudioVideoSavedRef = useRef(onStudioVideoSaved);
   const onPortalInteractRef = useRef(onPortalInteract);
   const onBossPortalInteractRef = useRef(onBossPortalInteract);
   const onSecretAltarInteractRef = useRef(onSecretAltarInteract);
@@ -267,6 +290,9 @@ export function GameCanvas({
   armorStandYawRef.current = armorStandYaw;
   armorStandAutoSpinRef.current = armorStandAutoSpin;
   studioCameraTargetRef.current = studioCameraTarget;
+  studioSubZoneRef.current = studioSubZone;
+  onStudioSubZoneChangeRef.current = onStudioSubZoneChange;
+  onStudioVideoSavedRef.current = onStudioVideoSaved;
   onPortalInteractRef.current = onPortalInteract;
   onBossPortalInteractRef.current = onBossPortalInteract;
   onSecretAltarInteractRef.current = onSecretAltarInteract;
@@ -302,8 +328,32 @@ export function GameCanvas({
   const syncSecretPortalRef = useRef<((unlocked: boolean) => void) | null>(null);
   const syncArmorStandGearRef = useRef<((gear: EquippedGear) => void) | null>(null);
   const syncArmorStandRotRef = useRef<((yaw: number, autoSpin: boolean) => void) | null>(null);
+  const syncStudioSubZoneRef = useRef<((subZone: StudioSubZone, reposition: boolean) => void) | null>(null);
+  const performCanvasCaptureRef = useRef<((label?: string) => boolean) | null>(null);
+  const videoRecorderImplRef = useRef<StudioVideoRecorderHandle | null>(null);
   const respawnBossRef = useRef<(() => void) | null>(null);
   const faceAlignRequestedRef = useRef(false);
+
+  useEffect(() => {
+    if (!captureStudioPhotoRef) return;
+    captureStudioPhotoRef.current = (label?: string) =>
+      performCanvasCaptureRef.current?.(label) ?? false;
+    return () => {
+      captureStudioPhotoRef.current = null;
+    };
+  }, [captureStudioPhotoRef]);
+
+  useEffect(() => {
+    if (!studioVideoRecorderRef) return;
+    studioVideoRecorderRef.current = {
+      start: (label?: string) => videoRecorderImplRef.current?.start(label) ?? false,
+      stop: (discard?: boolean) => videoRecorderImplRef.current?.stop(discard) ?? false,
+      isSupported: () => videoRecorderImplRef.current?.isSupported() ?? false,
+    };
+    return () => {
+      studioVideoRecorderRef.current = null;
+    };
+  }, [studioVideoRecorderRef]);
 
   useEffect(() => {
     characterApplyEquipRef.current?.(equippedGear);
@@ -316,6 +366,10 @@ export function GameCanvas({
   useEffect(() => {
     syncArmorStandRotRef.current?.(armorStandYaw, armorStandAutoSpin);
   }, [armorStandYaw, armorStandAutoSpin]);
+
+  useEffect(() => {
+    syncStudioSubZoneRef.current?.(studioSubZone, currentZone === 'photo_studio');
+  }, [studioSubZone, currentZone]);
 
   useEffect(() => {
     syncSecretPortalRef.current?.(secretPortalUnlocked);
@@ -652,6 +706,7 @@ export function GameCanvas({
           const built = createPhotoStudioArena(maxAnisotropy);
           built.applyStandGear(armorStandGearRef.current);
           built.setStandRotation(armorStandYawRef.current, armorStandAutoSpinRef.current);
+          built.setSubZone(studioSubZoneRef.current);
           built.group.visible = appliedZone === 'photo_studio';
           scene.add(built.group);
           photoStudioArena = built;
@@ -943,6 +998,7 @@ export function GameCanvas({
           photoStudioArena.group.visible = true;
           photoStudioArena.applyStandGear(armorStandGearRef.current);
           photoStudioArena.setStandRotation(armorStandYawRef.current, armorStandAutoSpinRef.current);
+          photoStudioArena.setSubZone(studioSubZoneRef.current);
         }
 
         const studioWhiteHex = 0xffffff;
@@ -950,10 +1006,11 @@ export function GameCanvas({
         (scene.fog as THREE.FogExp2).color.setHex(studioWhiteHex);
 
         if (zoneChanged) {
-          // Spawn beside the center translucent Armor Stand facing the camera for clean photos & video
-          physicsState.x = -2.3;
+          const isSolo = studioSubZoneRef.current === 'solo_zone';
+          // In solo_zone place Elid dead-center on pure white; in stand_zone place beside the Armor Stand
+          physicsState.x = isSolo ? 0 : -2.5;
           physicsState.y = 0;
-          physicsState.z = 2.0;
+          physicsState.z = isSolo ? 0 : 2.2;
           physicsState.vx = 0;
           physicsState.vy = 0;
           physicsState.vz = 0;
@@ -1100,20 +1157,30 @@ export function GameCanvas({
         }
 
         if (currentZoneRef.current === 'photo_studio' && photoStudioArena) {
-          const retDist = Math.hypot(
-            physicsState.x - photoStudioArena.returnPortalPosition.x,
-            physicsState.z - photoStudioArena.returnPortalPosition.z,
-          );
-          if (retDist <= 2.4) {
-            onPhotoPortalInteractRef.current();
-            return;
-          }
-          const standDist = Math.hypot(
-            physicsState.x - photoStudioArena.armorStandPosition.x,
-            physicsState.z - photoStudioArena.armorStandPosition.z,
-          );
-          if (standDist <= 2.9) {
-            onArmorStandInteractRef.current();
+          if (studioSubZoneRef.current === 'stand_zone') {
+            const retDist = Math.hypot(
+              physicsState.x - photoStudioArena.returnPortalPosition.x,
+              physicsState.z - photoStudioArena.returnPortalPosition.z,
+            );
+            if (retDist <= 2.4) {
+              onPhotoPortalInteractRef.current();
+              return;
+            }
+            const soloDist = Math.hypot(
+              physicsState.x - photoStudioArena.soloZonePortalPosition.x,
+              physicsState.z - photoStudioArena.soloZonePortalPosition.z,
+            );
+            if (soloDist <= 2.4) {
+              onStudioSubZoneChangeRef.current?.('solo_zone');
+              return;
+            }
+            const standDist = Math.hypot(
+              physicsState.x - photoStudioArena.armorStandPosition.x,
+              physicsState.z - photoStudioArena.armorStandPosition.z,
+            );
+            if (standDist <= 2.9) {
+              onArmorStandInteractRef.current();
+            }
           }
           return;
         }
@@ -1337,13 +1404,21 @@ export function GameCanvas({
         }
 
         if (currentZoneRef.current === 'photo_studio' && photoStudioArena) {
-          if (raycaster.intersectObject(photoStudioArena.returnPortal.hitMesh, false).length > 0) {
-            onPhotoPortalInteractRef.current();
-            return;
-          }
-          if (raycaster.intersectObject(photoStudioArena.armorStandHitMesh, false).length > 0) {
-            onArmorStandInteractRef.current();
-            return;
+          if (studioSubZoneRef.current === 'stand_zone') {
+            if (raycaster.intersectObject(photoStudioArena.returnPortal.hitMesh, false).length > 0) {
+              onPhotoPortalInteractRef.current();
+              return;
+            }
+            if (
+              raycaster.intersectObject(photoStudioArena.soloZonePortal.hitMesh, false).length > 0
+            ) {
+              onStudioSubZoneChangeRef.current?.('solo_zone');
+              return;
+            }
+            if (raycaster.intersectObject(photoStudioArena.armorStandHitMesh, false).length > 0) {
+              onArmorStandInteractRef.current();
+              return;
+            }
           }
           return;
         }
@@ -1432,6 +1507,212 @@ export function GameCanvas({
     let disposed = false;
     let contextLost = false;
     let firstFrameLogged = false;
+
+    let lastAppliedSubZone: StudioSubZone = studioSubZoneRef.current;
+    syncStudioSubZoneRef.current = (subZone: StudioSubZone, reposition: boolean) => {
+      const subZoneChanged = subZone !== lastAppliedSubZone;
+      lastAppliedSubZone = subZone;
+      photoStudioArena?.setSubZone(subZone);
+      if (reposition && subZoneChanged && appliedZone === 'photo_studio') {
+        const isSolo = subZone === 'solo_zone';
+        physicsState.x = isSolo ? 0 : -2.5;
+        physicsState.y = 0;
+        physicsState.z = isSolo ? 0 : 2.2;
+        physicsState.vx = 0;
+        physicsState.vy = 0;
+        physicsState.vz = 0;
+        physicsState.groundY = 0;
+        physicsState.facingAngle = 0;
+        cameraYaw = 0;
+        camTargetInitialized = false;
+      }
+    };
+
+    // Direct 3D WebGL canvas PNG export (synchronous render before read, 0 HUD / 0 browser chrome)
+    performCanvasCaptureRef.current = (label?: string) => {
+      if (disposed || contextLost) return false;
+      try {
+        renderer.render(scene, camera);
+        const now = new Date();
+        const pad2 = (n: number) => String(n).padStart(2, '0');
+        const stamp = `${now.getFullYear()}${pad2(now.getMonth() + 1)}${pad2(now.getDate())}-${pad2(now.getHours())}${pad2(now.getMinutes())}${pad2(now.getSeconds())}`;
+        const safeLabel = (label || 'estudio').replace(/[^a-z0-9_-]/gi, '-').toLowerCase();
+        const filename = `cronicas-del-alba-${safeLabel}-${stamp}.png`;
+
+        const triggerDownload = (href: string, revokeAfter: boolean) => {
+          const link = document.createElement('a');
+          link.href = href;
+          link.download = filename;
+          link.rel = 'noopener';
+          document.body.appendChild(link);
+          link.click();
+          document.body.removeChild(link);
+          if (revokeAfter) {
+            window.setTimeout(() => URL.revokeObjectURL(href), 4000);
+          }
+        };
+
+        if (typeof renderer.domElement.toBlob === 'function') {
+          renderer.domElement.toBlob((blob) => {
+            if (blob) {
+              const url = URL.createObjectURL(blob);
+              triggerDownload(url, true);
+            } else {
+              triggerDownload(renderer.domElement.toDataURL('image/png'), false);
+            }
+          }, 'image/png');
+        } else {
+          triggerDownload(renderer.domElement.toDataURL('image/png'), false);
+        }
+        return true;
+      } catch {
+        return false;
+      }
+    };
+
+    // Direct 3D WebGL canvas video recorder (30 FPS, 0 HUD / 0 browser chrome, MP4 preferred for GitHub)
+    let activeVideoRecorder: MediaRecorder | null = null;
+    let activeVideoStream: MediaStream | null = null;
+    let recordedVideoChunks: Blob[] = [];
+    let discardActiveVideo = false;
+    let videoStartMs = 0;
+
+    const pickSupportedVideoMime = (): string => {
+      if (typeof MediaRecorder === 'undefined' || typeof MediaRecorder.isTypeSupported !== 'function') {
+        return '';
+      }
+      const candidates = [
+        'video/mp4;codecs=avc1.42E01E',
+        'video/mp4;codecs=avc1',
+        'video/mp4',
+        'video/webm;codecs=vp9',
+        'video/webm;codecs=vp8',
+        'video/webm',
+      ];
+      for (const mime of candidates) {
+        try {
+          if (MediaRecorder.isTypeSupported(mime)) return mime;
+        } catch {
+          // ignore unsupported probe
+        }
+      }
+      return '';
+    };
+
+    const stopStreamTracks = () => {
+      if (activeVideoStream) {
+        activeVideoStream.getTracks().forEach((t) => {
+          try {
+            t.stop();
+          } catch {
+            // ignore track stop error
+          }
+        });
+        activeVideoStream = null;
+      }
+    };
+
+    videoRecorderImplRef.current = {
+      isSupported() {
+        return (
+          typeof MediaRecorder !== 'undefined' &&
+          typeof renderer.domElement.captureStream === 'function'
+        );
+      },
+      start(label?: string) {
+        if (disposed || contextLost || activeVideoRecorder) return false;
+        if (
+          typeof MediaRecorder === 'undefined' ||
+          typeof renderer.domElement.captureStream !== 'function'
+        ) {
+          return false;
+        }
+        try {
+          const stream = renderer.domElement.captureStream(30);
+          const mimeType = pickSupportedVideoMime();
+          let recorder: MediaRecorder;
+          try {
+            recorder = mimeType
+              ? new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 5_000_000 })
+              : new MediaRecorder(stream, { videoBitsPerSecond: 5_000_000 });
+          } catch {
+            recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+          }
+
+          activeVideoStream = stream;
+          activeVideoRecorder = recorder;
+          recordedVideoChunks = [];
+          discardActiveVideo = false;
+          videoStartMs = performance.now();
+          const safeLabel = (label || 'solo-elid').replace(/[^a-z0-9_-]/gi, '-').toLowerCase();
+
+          recorder.ondataavailable = (ev) => {
+            if (ev.data && ev.data.size > 0) {
+              recordedVideoChunks.push(ev.data);
+            }
+          };
+
+          recorder.onstop = () => {
+            const chunks = recordedVideoChunks;
+            const shouldDiscard = discardActiveVideo;
+            const elapsedSec = Math.max(1, Math.round((performance.now() - videoStartMs) / 1000));
+            const finalMime = recorder.mimeType || mimeType || 'video/webm';
+
+            recordedVideoChunks = [];
+            activeVideoRecorder = null;
+            stopStreamTracks();
+
+            if (shouldDiscard || chunks.length === 0) return;
+
+            const blob = new Blob(chunks, { type: finalMime });
+            const isMp4 = finalMime.toLowerCase().includes('mp4');
+            const ext: 'mp4' | 'webm' = isMp4 ? 'mp4' : 'webm';
+            const now = new Date();
+            const pad2 = (n: number) => String(n).padStart(2, '0');
+            const stamp = `${now.getFullYear()}${pad2(now.getMonth() + 1)}${pad2(now.getDate())}-${pad2(now.getHours())}${pad2(now.getMinutes())}${pad2(now.getSeconds())}`;
+            const filename = `cronicas-del-alba-${safeLabel}-${elapsedSec}s-${stamp}.${ext}`;
+
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = filename;
+            link.rel = 'noopener';
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            window.setTimeout(() => URL.revokeObjectURL(url), 10000);
+
+            onStudioVideoSavedRef.current?.({
+              filename,
+              durationSec: elapsedSec,
+              format: ext,
+            });
+          };
+
+          recorder.start(250);
+          return true;
+        } catch {
+          activeVideoRecorder = null;
+          stopStreamTracks();
+          return false;
+        }
+      },
+      stop(discard = false) {
+        discardActiveVideo = discard;
+        if (activeVideoRecorder && activeVideoRecorder.state !== 'inactive') {
+          try {
+            activeVideoRecorder.stop();
+            return true;
+          } catch {
+            activeVideoRecorder = null;
+            stopStreamTracks();
+            return false;
+          }
+        }
+        stopStreamTracks();
+        return false;
+      },
+    };
 
     window.__logBootEvent?.(
       '09_cemetery_scene_ready',
@@ -1562,11 +1843,13 @@ export function GameCanvas({
                 : zone === 'secret_vault' && secretVaultArena
                   ? secretVaultArena.physics
                   : zone === 'photo_studio' && photoStudioArena
-                    ? photoStudioArena.physics
+                    ? photoStudioArena.getActivePhysics()
                     : world.physics;
 
       const isOrbitingArmorStand =
-        zone === 'photo_studio' && studioCameraTargetRef.current === 'stand';
+        zone === 'photo_studio' &&
+        studioSubZoneRef.current === 'stand_zone' &&
+        studioCameraTargetRef.current === 'stand';
       const freezePlayerMove = demoTitleActiveRef.current || isOrbitingArmorStand;
 
       stepPlayerPhysics(
@@ -2270,6 +2553,7 @@ export function GameCanvas({
       let nearSecretPortal = false;
       let nearVaultNpc: SecretVaultNpcId | null = null;
       let nearPhotoPortal = false;
+      let nearSoloZonePortal = false;
       let nearArmorStand = false;
       let rescueSnapshot: PlayerHudSnapshot['rescue'] = undefined;
       let reincarnationSnapshot: PlayerHudSnapshot['reincarnation'] = undefined;
@@ -2412,17 +2696,24 @@ export function GameCanvas({
         }
       } else if (zone === 'photo_studio') {
         if (photoStudioArena) {
-          const retDist = Math.hypot(
-            physicsState.x - photoStudioArena.returnPortalPosition.x,
-            physicsState.z - photoStudioArena.returnPortalPosition.z,
-          );
-          nearPhotoPortal = retDist <= 2.4;
-          const standDist = Math.hypot(
-            physicsState.x - photoStudioArena.armorStandPosition.x,
-            physicsState.z - photoStudioArena.armorStandPosition.z,
-          );
-          nearArmorStand = standDist <= 2.9;
-          photoStudioArena.update(dt, elapsed, nearPhotoPortal);
+          if (studioSubZoneRef.current === 'stand_zone') {
+            const retDist = Math.hypot(
+              physicsState.x - photoStudioArena.returnPortalPosition.x,
+              physicsState.z - photoStudioArena.returnPortalPosition.z,
+            );
+            nearPhotoPortal = retDist <= 2.4;
+            const soloDist = Math.hypot(
+              physicsState.x - photoStudioArena.soloZonePortalPosition.x,
+              physicsState.z - photoStudioArena.soloZonePortalPosition.z,
+            );
+            nearSoloZonePortal = soloDist <= 2.4;
+            const standDist = Math.hypot(
+              physicsState.x - photoStudioArena.armorStandPosition.x,
+              physicsState.z - photoStudioArena.armorStandPosition.z,
+            );
+            nearArmorStand = standDist <= 2.9;
+            photoStudioArena.update(dt, elapsed, nearPhotoPortal, nearSoloZonePortal);
+          }
         }
       }
 
@@ -2815,6 +3106,7 @@ export function GameCanvas({
           nearSecretPortal,
           nearVaultNpc,
           nearPhotoPortal,
+          nearSoloZonePortal,
           nearArmorStand,
           currentZone: zone,
           trialEnemiesAlive: zone === 'trial_arena' && trialRealm ? trialRealm.getAliveCount() : 0,
@@ -2840,6 +3132,18 @@ export function GameCanvas({
 
     return () => {
       disposed = true;
+      discardActiveVideo = true;
+      if (activeVideoRecorder && activeVideoRecorder.state !== 'inactive') {
+        try {
+          activeVideoRecorder.stop();
+        } catch {
+          // ignore cleanup stop error
+        }
+      }
+      stopStreamTracks();
+      videoRecorderImplRef.current = null;
+      performCanvasCaptureRef.current = null;
+      syncStudioSubZoneRef.current = null;
       cancelAnimationFrame(frameId);
       clearTimeout(frameId);
       window.removeEventListener('keydown', onKeyDown);

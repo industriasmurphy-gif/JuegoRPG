@@ -7,6 +7,7 @@ import {
   Compass,
   Crown,
   DoorOpen,
+  Download,
   Eye,
   EyeOff,
   Flame,
@@ -20,19 +21,27 @@ import {
   Skull,
   Snowflake,
   Sparkles,
+  Square,
   Store,
   Swords,
+  User,
+  Video,
   Volume2,
   VolumeX,
   X,
   Zap,
 } from 'lucide-react';
 import type { StatBreakdown } from './components/CharacterStatsModal';
+import type { StudioVideoRecorderHandle } from './components/GameCanvas';
 import { ItemIcon } from './components/ItemIcon';
 import type { CombineMode } from './components/MerchantModal';
 import { VirtualJoystick } from './components/VirtualJoystick';
 import type { ClassShopOffer } from './data/classShops';
 import type { FuturisticShopOffer } from './data/futuristicShop';
+import type { StudioSubZone } from './game/photoStudioArena';
+
+const STUDIO_VIDEO_MIN_SEC = 15;
+const STUDIO_VIDEO_MAX_SEC = 60;
 
 /** Retries dynamic ES module imports gently to absorb transient mobile/proxy Rate exceeded blips. */
 function retryImport<T>(loader: () => Promise<T>, attempts = 3): Promise<T> {
@@ -685,7 +694,11 @@ export default function App() {
   const [armorStandYaw, setArmorStandYaw] = useState(0);
   const [armorStandAutoSpin, setArmorStandAutoSpin] = useState(false);
   const [studioCameraTarget, setStudioCameraTarget] = useState<'player' | 'stand'>('player');
+  const [studioSubZone, setStudioSubZone] = useState<StudioSubZone>('stand_zone');
   const [hideStudioHud, setHideStudioHud] = useState(false);
+  const [studioShutterFlash, setStudioShutterFlash] = useState(false);
+  const [isRecordingStudioVideo, setIsRecordingStudioVideo] = useState(false);
+  const [recordingElapsedSec, setRecordingElapsedSec] = useState(0);
   const [colorblindMode, setColorblindMode] = useState<ColorblindMode>(
     initial.colorblindMode ?? 'off',
   );
@@ -706,6 +719,12 @@ export default function App() {
   const attackTriggerRef = useRef<AttackType | null>(null);
   const shieldGuardTriggerRef = useRef(false);
   const skillTriggerRef = useRef<ActiveSkillCast | null>(null);
+  const captureStudioPhotoRef = useRef<((label?: string) => boolean) | null>(null);
+  const studioVideoRecorderRef = useRef<StudioVideoRecorderHandle | null>(null);
+  const shutterTimerRef = useRef<number | null>(null);
+  const videoTimerRef = useRef<number | null>(null);
+  const videoStartMsRef = useRef<number>(0);
+  const videoMinChimePlayedRef = useRef(false);
 
   const { statBreakdown, bonusMoveSpeedPct, bonusCritPct, totalPercentBonus } = useMemo(() => {
     const base = { ...BASE_CHARACTER_STATS };
@@ -2358,24 +2377,141 @@ export default function App() {
     }
   }, [showTimedBanner]);
 
+  const stopStudioVideoRecording = useCallback(
+    (discard = false) => {
+      if (videoTimerRef.current !== null) {
+        window.clearInterval(videoTimerRef.current);
+        videoTimerRef.current = null;
+      }
+      setIsRecordingStudioVideo(false);
+      setRecordingElapsedSec(0);
+      videoMinChimePlayedRef.current = false;
+      const stopped = studioVideoRecorderRef.current?.stop(discard) ?? false;
+      if (discard && stopped) {
+        showTimedBanner('Grabación de video cancelada.');
+      }
+    },
+    [showTimedBanner],
+  );
+
+  const handleStudioVideoSaved = useCallback(
+    (info: { filename: string; durationSec: number; format: 'mp4' | 'webm' }) => {
+      gameAudio.playEquip(true);
+      showTimedBanner(
+        `Video ${info.format.toUpperCase()} (${info.durationSec}s) guardado limpio sin HUD, listo para GitHub.`,
+      );
+    },
+    [showTimedBanner],
+  );
+
+  const handleToggleStudioVideo = useCallback(() => {
+    if (currentZoneRef.current !== 'photo_studio' || studioSubZone !== 'solo_zone') return;
+    if (isRecordingStudioVideo) {
+      const elapsed = (performance.now() - videoStartMsRef.current) / 1000;
+      if (elapsed < STUDIO_VIDEO_MIN_SEC) {
+        const remaining = Math.max(1, Math.ceil(STUDIO_VIDEO_MIN_SEC - elapsed));
+        showTimedBanner(
+          `Faltan ${remaining} s para completar el mínimo de ${STUDIO_VIDEO_MIN_SEC} s (pulsa ✕ para cancelar).`,
+        );
+        return;
+      }
+      stopStudioVideoRecording(false);
+      return;
+    }
+
+    const started = studioVideoRecorderRef.current?.start('solo-elid') ?? false;
+    if (!started) {
+      showTimedBanner('Tu navegador no soporta grabación directa de video 3D en este dispositivo.');
+      return;
+    }
+
+    gameAudio.playEquip(true);
+    videoStartMsRef.current = performance.now();
+    videoMinChimePlayedRef.current = false;
+    setIsRecordingStudioVideo(true);
+    setRecordingElapsedSec(0);
+    showTimedBanner(
+      `Grabando video limpio sin HUD (mínimo ${STUDIO_VIDEO_MIN_SEC} s). Gira la cámara o presume tus alas y habilidades.`,
+    );
+
+    if (videoTimerRef.current !== null) {
+      window.clearInterval(videoTimerRef.current);
+    }
+    videoTimerRef.current = window.setInterval(() => {
+      const elapsed = (performance.now() - videoStartMsRef.current) / 1000;
+      setRecordingElapsedSec(Math.floor(elapsed));
+      if (elapsed >= STUDIO_VIDEO_MIN_SEC && !videoMinChimePlayedRef.current) {
+        videoMinChimePlayedRef.current = true;
+        gameAudio.playEquip(true);
+        showTimedBanner(
+          `¡${STUDIO_VIDEO_MIN_SEC} s alcanzados! Pulsa Guardar para descargar o sigue grabando (máx. ${STUDIO_VIDEO_MAX_SEC} s).`,
+        );
+      }
+      if (elapsed >= STUDIO_VIDEO_MAX_SEC) {
+        stopStudioVideoRecording(false);
+      }
+    }, 200);
+  }, [studioSubZone, isRecordingStudioVideo, stopStudioVideoRecording, showTimedBanner]);
+
   const handlePhotoPortalInteract = useCallback(() => {
     gameAudio.playPortalWarp();
     setIsArmorStandModalOpen(false);
+    if (isRecordingStudioVideo) {
+      const elapsed = (performance.now() - videoStartMsRef.current) / 1000;
+      stopStudioVideoRecording(elapsed < STUDIO_VIDEO_MIN_SEC);
+    }
     if (currentZoneRef.current === 'photo_studio') {
       setHideStudioHud(false);
       setStudioCameraTarget('player');
+      setStudioSubZone('stand_zone');
       setCurrentZone('cemetery');
       showTimedBanner('Regresaste al Cementerio del Alba.');
     } else {
       setStudioCameraTarget('player');
+      setStudioSubZone('stand_zone');
       setCurrentZone('photo_studio');
       showTimedBanner(
-        'Estudio en Blanco listo. Toca el Soporte (Modo Creativo) o pulsa "Cámara: Soporte" para girarlo 360°.',
+        'Estudio Blanco · 2 zonas: Zona Soporte (armadura) y Zona Solo Elid (blanco 360° con video 15s+).',
       );
     }
-  }, [showTimedBanner]);
+  }, [isRecordingStudioVideo, stopStudioVideoRecording, showTimedBanner]);
+
+  const handleSwitchStudioSubZone = useCallback(
+    (targetZone?: StudioSubZone) => {
+      gameAudio.playPortalWarp();
+      setIsArmorStandModalOpen(false);
+      if (isRecordingStudioVideo) {
+        const elapsed = (performance.now() - videoStartMsRef.current) / 1000;
+        stopStudioVideoRecording(elapsed < STUDIO_VIDEO_MIN_SEC);
+      }
+      setStudioSubZone((prev) => {
+        const next: StudioSubZone =
+          targetZone ?? (prev === 'stand_zone' ? 'solo_zone' : 'stand_zone');
+        if (next === 'solo_zone') {
+          setStudioCameraTarget('player');
+          showTimedBanner(
+            'Zona Solo Elid · Fondo blanco puro 360°. Usa Foto PNG (P) o Grabar Video 15s+ (V) sin HUD.',
+          );
+        } else {
+          showTimedBanner(
+            'Zona del Soporte · Toca el Soporte (Creativo) o usa "Cámara: Soporte" para girarlo 360°.',
+          );
+        }
+        return next;
+      });
+    },
+    [isRecordingStudioVideo, stopStudioVideoRecording, showTimedBanner],
+  );
 
   const handleToggleStudioCameraTarget = useCallback(() => {
+    if (studioSubZone !== 'stand_zone') {
+      setStudioSubZone('stand_zone');
+      setStudioCameraTarget('stand');
+      showTimedBanner(
+        'Cámara 3ª persona en el Soporte. Arrastra para girar 360° y usa rueda o pellizco para zoom.',
+      );
+      return;
+    }
     setStudioCameraTarget((prev) => {
       const next = prev === 'player' ? 'stand' : 'player';
       showTimedBanner(
@@ -2385,7 +2521,32 @@ export default function App() {
       );
       return next;
     });
-  }, [showTimedBanner]);
+  }, [studioSubZone, showTimedBanner]);
+
+  const handleCaptureStudioPhoto = useCallback(() => {
+    if (currentZoneRef.current !== 'photo_studio') return;
+    const label =
+      studioSubZone === 'solo_zone'
+        ? 'solo-elid'
+        : studioCameraTarget === 'stand'
+          ? 'soporte-armadura'
+          : 'estudio';
+    const ok = captureStudioPhotoRef.current?.(label) ?? false;
+    if (ok) {
+      gameAudio.playEquip(true);
+      setStudioShutterFlash(true);
+      if (shutterTimerRef.current !== null) {
+        window.clearTimeout(shutterTimerRef.current);
+      }
+      shutterTimerRef.current = window.setTimeout(() => {
+        setStudioShutterFlash(false);
+        shutterTimerRef.current = null;
+      }, 150);
+      showTimedBanner('Captura PNG guardada limpia sin HUD (lista para GitHub o galería).');
+    } else {
+      showTimedBanner('No se pudo capturar la imagen en este instante. Intenta de nuevo.');
+    }
+  }, [studioSubZone, studioCameraTarget, showTimedBanner]);
 
   const handleOpenArmorStand = useCallback(() => {
     setIsArmorStandModalOpen(true);
@@ -2415,19 +2576,45 @@ export default function App() {
   }, [showTimedBanner]);
 
   useEffect(() => {
+    return () => {
+      if (videoTimerRef.current !== null) {
+        window.clearInterval(videoTimerRef.current);
+        videoTimerRef.current = null;
+      }
+      if (shutterTimerRef.current !== null) {
+        window.clearTimeout(shutterTimerRef.current);
+        shutterTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
     if (currentZone !== 'photo_studio') return;
     const onPhotoKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
       if (e.code === 'KeyH') {
         setHideStudioHud((prev) => !prev);
-      } else if (e.code === 'KeyC') {
+      } else if (e.code === 'KeyC' && studioSubZone === 'stand_zone') {
         handleToggleStudioCameraTarget();
+      } else if (e.code === 'KeyZ') {
+        handleSwitchStudioSubZone();
+      } else if (e.code === 'KeyP') {
+        handleCaptureStudioPhoto();
+      } else if (e.code === 'KeyV' && studioSubZone === 'solo_zone') {
+        handleToggleStudioVideo();
       }
     };
     window.addEventListener('keydown', onPhotoKey);
     return () => window.removeEventListener('keydown', onPhotoKey);
-  }, [currentZone, handleToggleStudioCameraTarget]);
+  }, [
+    currentZone,
+    studioSubZone,
+    handleToggleStudioCameraTarget,
+    handleSwitchStudioSubZone,
+    handleCaptureStudioPhoto,
+    handleToggleStudioVideo,
+  ]);
 
   const handleVaultNpcTap = useCallback((npcId: SecretVaultNpcId) => {
     setActiveVaultNpc(npcId);
@@ -2672,13 +2859,21 @@ export default function App() {
     onClick: () => void;
   } | null>(() => {
     if (currentZone === 'photo_studio') {
-      if (studioCameraTarget === 'stand') return null;
+      if (studioSubZone === 'solo_zone' || studioCameraTarget === 'stand') return null;
       if (hud.nearPhotoPortal) {
         return {
           label: 'Volver al Cementerio',
           toneClass: 'bg-emerald-400 hover:bg-emerald-300 text-slate-950 border-emerald-100',
           icon: 'portal',
           onClick: handlePhotoPortalInteract,
+        };
+      }
+      if (hud.nearSoloZonePortal) {
+        return {
+          label: 'Ir a Zona Solo Elid',
+          toneClass: 'bg-sky-400 hover:bg-sky-300 text-slate-950 border-sky-100',
+          icon: 'portal',
+          onClick: () => handleSwitchStudioSubZone('solo_zone'),
         };
       }
       if (hud.nearArmorStand) {
@@ -2902,6 +3097,7 @@ export default function App() {
     handlePortalInteract,
     handleRespawnBoss,
     handleSecretPortalInteract,
+    handleSwitchStudioSubZone,
     handleVaultNpcTap,
     hud.bossDefeated,
     hud.nearArmorStand,
@@ -2915,12 +3111,14 @@ export default function App() {
     hud.nearReincarnationNpc,
     hud.nearSecretAltar,
     hud.nearSecretPortal,
+    hud.nearSoloZonePortal,
     hud.nearTechVendor,
     hud.nearVaultNpc,
     hud.rescue?.canTalkToAlly,
     isQuestReadyToTurnIn,
     rescueMissionStatus,
     studioCameraTarget,
+    studioSubZone,
   ]);
 
   return (
@@ -2994,6 +3192,11 @@ export default function App() {
             armorStandYaw={armorStandYaw}
             armorStandAutoSpin={armorStandAutoSpin}
             studioCameraTarget={studioCameraTarget}
+            studioSubZone={studioSubZone}
+            onStudioSubZoneChange={handleSwitchStudioSubZone}
+            captureStudioPhotoRef={captureStudioPhotoRef}
+            studioVideoRecorderRef={studioVideoRecorderRef}
+            onStudioVideoSaved={handleStudioVideoSaved}
             onVaultNpcTap={handleVaultNpcTap}
             onQuestEnemyDefeated={handleQuestEnemyDefeated}
             onEnemyRally={handleEnemyRally}
@@ -3058,28 +3261,113 @@ export default function App() {
         </div>
       )}
 
-      {/* CLEAN PHOTO/VIDEO CAPTURE RESTORE BUTTON WHEN HUD IS HIDDEN IN WHITE STUDIO */}
+      {/* BRIEF NON-BLOCKING CAMERA SHUTTER RING FEEDBACK ON PNG CAPTURE */}
+      {studioShutterFlash && (
+        <div
+          className="pointer-events-none fixed inset-0 z-50 border-[6px] border-emerald-300/90 bg-white/30"
+          aria-hidden="true"
+        />
+      )}
+
+      {/* CLEAN PHOTO/VIDEO CAPTURE RESTORE BUTTONS WHEN HUD IS HIDDEN IN WHITE STUDIO */}
       {demoStarted && currentZone === 'photo_studio' && hideStudioHud && (
-        <div className="fixed top-3 right-3 z-30 flex items-center gap-1.5">
+        <div className="fixed top-3 right-3 z-30 flex items-center gap-1.5 flex-wrap justify-end">
+          {studioSubZone === 'solo_zone' && (
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={handleToggleStudioVideo}
+                title={
+                  !isRecordingStudioVideo
+                    ? `Grabar video limpio sin HUD (mínimo ${STUDIO_VIDEO_MIN_SEC}s) (V)`
+                    : recordingElapsedSec < STUDIO_VIDEO_MIN_SEC
+                      ? `Grabando: mínimo ${STUDIO_VIDEO_MIN_SEC} segundos`
+                      : 'Detener y descargar video limpio sin HUD (V)'
+                }
+                aria-label={
+                  isRecordingStudioVideo
+                    ? 'Guardar grabación de video del personaje'
+                    : 'Grabar video de al menos 15 segundos sin HUD'
+                }
+                className={`px-2.5 py-1.5 rounded-xl border text-xs font-extrabold flex items-center gap-1.5 shadow-lg transition-colors ${
+                  !isRecordingStudioVideo
+                    ? 'bg-rose-500 hover:bg-rose-400 border-rose-200 text-white'
+                    : recordingElapsedSec >= STUDIO_VIDEO_MIN_SEC
+                      ? 'bg-emerald-400 hover:bg-emerald-300 border-emerald-100 text-slate-950'
+                      : 'bg-rose-600 border-rose-200 text-white'
+                }`}
+              >
+                {isRecordingStudioVideo ? (
+                  <Square className="w-3.5 h-3.5 fill-current shrink-0" />
+                ) : (
+                  <Video className="w-3.5 h-3.5 shrink-0" />
+                )}
+                <span className="font-mono-num tabular-nums whitespace-nowrap">
+                  {!isRecordingStudioVideo
+                    ? 'Video 15s+'
+                    : recordingElapsedSec >= STUDIO_VIDEO_MIN_SEC
+                      ? `Guardar ${recordingElapsedSec}s`
+                      : `${String(recordingElapsedSec).padStart(2, '0')}/${STUDIO_VIDEO_MIN_SEC}s`}
+                </span>
+              </button>
+              {isRecordingStudioVideo && recordingElapsedSec < STUDIO_VIDEO_MIN_SEC && (
+                <button
+                  type="button"
+                  onClick={() => stopStudioVideoRecording(true)}
+                  title="Cancelar grabación"
+                  aria-label="Cancelar grabación de video"
+                  className="p-1.5 rounded-xl bg-slate-900/80 hover:bg-slate-800 border border-slate-500/60 text-slate-200 shadow-lg"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          )}
           <button
             type="button"
-            onClick={handleToggleStudioCameraTarget}
-            title="Alternar cámara 3ª persona entre Elid y el Soporte (C)"
-            aria-label="Alternar cámara entre personaje y soporte"
-            className="px-2.5 py-1.5 rounded-xl bg-slate-900/65 hover:bg-slate-900/90 border border-slate-500/50 text-white text-xs font-semibold flex items-center gap-1.5 shadow-lg"
+            onClick={handleCaptureStudioPhoto}
+            title="Descargar captura PNG limpia sin HUD (P)"
+            aria-label="Tomar captura PNG limpia"
+            className="px-2.5 py-1.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 border border-emerald-100 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 shadow-lg"
           >
-            <Camera className="w-3.5 h-3.5 text-amber-300" />
-            <span>{studioCameraTarget === 'stand' ? 'A Elid' : 'Al Soporte'}</span>
+            <Download className="w-3.5 h-3.5" />
+            <span>Foto</span>
           </button>
+          <button
+            type="button"
+            onClick={() => handleSwitchStudioSubZone()}
+            title="Cambiar entre Zona Soporte y Zona Solo Elid (Z)"
+            aria-label="Cambiar zona del estudio"
+            className="px-2.5 py-1.5 rounded-xl bg-slate-900/70 hover:bg-slate-900/90 border border-slate-500/50 text-white text-xs font-semibold flex items-center gap-1.5 shadow-lg"
+          >
+            {studioSubZone === 'solo_zone' ? (
+              <Shield className="w-3.5 h-3.5 text-sky-300" />
+            ) : (
+              <User className="w-3.5 h-3.5 text-sky-300" />
+            )}
+            <span>{studioSubZone === 'solo_zone' ? 'Soporte' : 'Solo Elid'}</span>
+          </button>
+          {studioSubZone === 'stand_zone' && (
+            <button
+              type="button"
+              onClick={handleToggleStudioCameraTarget}
+              title="Alternar cámara 3ª persona entre Elid y el Soporte (C)"
+              aria-label="Alternar cámara entre personaje y soporte"
+              className="px-2.5 py-1.5 rounded-xl bg-slate-900/70 hover:bg-slate-900/90 border border-slate-500/50 text-white text-xs font-semibold flex items-center gap-1.5 shadow-lg"
+            >
+              <Camera className="w-3.5 h-3.5 text-amber-300" />
+              <span>{studioCameraTarget === 'stand' ? 'A Elid' : 'Al Soporte'}</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setHideStudioHud(false)}
             title="Mostrar controles (H)"
             aria-label="Mostrar interfaz del juego"
-            className="px-2.5 py-1.5 rounded-xl bg-slate-900/65 hover:bg-slate-900/90 border border-slate-500/50 text-white text-xs font-semibold flex items-center gap-1.5 shadow-lg"
+            className="px-2.5 py-1.5 rounded-xl bg-slate-900/70 hover:bg-slate-900/90 border border-slate-500/50 text-white text-xs font-semibold flex items-center gap-1.5 shadow-lg"
           >
             <Eye className="w-3.5 h-3.5 text-sky-300" />
-            <span>Mostrar HUD</span>
+            <span>HUD</span>
           </button>
         </div>
       )}
@@ -3398,7 +3686,9 @@ export default function App() {
           ) : currentZone === 'photo_studio' ? (
             <div className="px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-lg bg-sky-950/92 border border-sky-300/75 text-[10px] sm:text-[11px] font-bold text-sky-100 flex items-center gap-1">
               <Camera className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-sky-300 shrink-0" />
-              <span>Estudio Blanco</span>
+              <span>
+                {studioSubZone === 'solo_zone' ? 'Estudio · Solo Elid' : 'Estudio · Soporte'}
+              </span>
             </div>
           ) : (
             <div className="px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-lg bg-fuchsia-950/90 border border-fuchsia-400/50 text-[10px] sm:text-[11px] font-bold text-fuchsia-200">
@@ -3487,37 +3777,126 @@ export default function App() {
             <>
               <button
                 type="button"
-                onClick={handleToggleStudioCameraTarget}
+                onClick={() => handleSwitchStudioSubZone()}
                 title={
-                  studioCameraTarget === 'stand'
-                    ? 'Volver cámara 3ª persona al personaje principal (C)'
-                    : 'Dejar a Elid y pasar cámara 3ª persona al Soporte de Armadura (C)'
+                  studioSubZone === 'solo_zone'
+                    ? 'Ir a Zona 1: Soporte de Armadura y Portal de Regreso (Z)'
+                    : 'Ir a Zona 2: Zona Solo Elid (fondo blanco limpio 360°) (Z)'
                 }
-                aria-label="Cambiar cámara entre personaje y soporte de armadura"
+                aria-label="Cambiar entre Zona Soporte y Zona Solo Personaje"
                 className={`w-9 h-9 sm:w-auto sm:h-10 sm:px-2.5 rounded-xl border flex items-center justify-center gap-1.5 text-xs font-bold shadow-lg transition-colors ${
-                  studioCameraTarget === 'stand'
-                    ? 'bg-amber-400 hover:bg-amber-300 text-slate-950 border-amber-200'
-                    : 'bg-[#0e131f]/90 hover:bg-[#172033] border-amber-300/60 text-amber-100'
+                  studioSubZone === 'solo_zone'
+                    ? 'bg-violet-400 hover:bg-violet-300 text-slate-950 border-violet-200'
+                    : 'bg-[#0e131f]/90 hover:bg-[#172033] border-violet-300/60 text-violet-100'
                 }`}
               >
-                <Camera
-                  className={`w-4 h-4 shrink-0 ${
-                    studioCameraTarget === 'stand' ? 'text-slate-950' : 'text-amber-300'
-                  }`}
-                />
+                {studioSubZone === 'solo_zone' ? (
+                  <Shield className="w-4 h-4 shrink-0 text-slate-950" />
+                ) : (
+                  <User className="w-4 h-4 shrink-0 text-violet-300" />
+                )}
                 <span className="hidden sm:inline whitespace-nowrap">
-                  {studioCameraTarget === 'stand' ? 'Volver a Elid' : 'Cámara: Soporte'}
+                  {studioSubZone === 'solo_zone' ? 'Zona Soporte' : 'Solo Elid'}
                 </span>
               </button>
+              {studioSubZone === 'stand_zone' && (
+                <>
+                  <button
+                    type="button"
+                    onClick={handleToggleStudioCameraTarget}
+                    title={
+                      studioCameraTarget === 'stand'
+                        ? 'Volver cámara 3ª persona al personaje principal (C)'
+                        : 'Dejar a Elid y pasar cámara 3ª persona al Soporte de Armadura (C)'
+                    }
+                    aria-label="Cambiar cámara entre personaje y soporte de armadura"
+                    className={`w-9 h-9 sm:w-auto sm:h-10 sm:px-2.5 rounded-xl border flex items-center justify-center gap-1.5 text-xs font-bold shadow-lg transition-colors ${
+                      studioCameraTarget === 'stand'
+                        ? 'bg-amber-400 hover:bg-amber-300 text-slate-950 border-amber-200'
+                        : 'bg-[#0e131f]/90 hover:bg-[#172033] border-amber-300/60 text-amber-100'
+                    }`}
+                  >
+                    <Camera
+                      className={`w-4 h-4 shrink-0 ${
+                        studioCameraTarget === 'stand' ? 'text-slate-950' : 'text-amber-300'
+                      }`}
+                    />
+                    <span className="hidden lg:inline whitespace-nowrap">
+                      {studioCameraTarget === 'stand' ? 'Volver a Elid' : 'Cámara: Soporte'}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleOpenArmorStand}
+                    title="Vestir Soporte de Armadura (Modo Creativo)"
+                    aria-label="Abrir Soporte de Armadura"
+                    className="w-9 h-9 sm:w-auto sm:h-10 sm:px-2.5 rounded-xl border bg-sky-400 hover:bg-sky-300 text-slate-950 border-sky-200 flex items-center justify-center gap-1.5 text-xs font-bold shadow-lg transition-colors"
+                  >
+                    <Shield className="w-4 h-4 shrink-0" />
+                    <span className="hidden lg:inline whitespace-nowrap">Soporte</span>
+                  </button>
+                </>
+              )}
+              {studioSubZone === 'solo_zone' && (
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={handleToggleStudioVideo}
+                    title={
+                      !isRecordingStudioVideo
+                        ? `Grabar video limpio sin HUD (mínimo ${STUDIO_VIDEO_MIN_SEC}s, ideal para GitHub) (V)`
+                        : recordingElapsedSec < STUDIO_VIDEO_MIN_SEC
+                          ? `Grabando video (mínimo ${STUDIO_VIDEO_MIN_SEC}s)`
+                          : 'Detener y descargar video limpio sin HUD (V)'
+                    }
+                    aria-label={
+                      isRecordingStudioVideo
+                        ? 'Guardar grabación de video sin HUD'
+                        : 'Grabar video de mínimo 15 segundos sin HUD'
+                    }
+                    className={`h-9 sm:h-10 px-2 sm:px-2.5 rounded-xl border flex items-center justify-center gap-1.5 text-xs font-extrabold shadow-lg transition-colors ${
+                      !isRecordingStudioVideo
+                        ? 'bg-rose-500 hover:bg-rose-400 text-white border-rose-200'
+                        : recordingElapsedSec >= STUDIO_VIDEO_MIN_SEC
+                          ? 'bg-emerald-400 hover:bg-emerald-300 text-slate-950 border-emerald-100'
+                          : 'bg-rose-600 text-white border-rose-200'
+                    }`}
+                  >
+                    {isRecordingStudioVideo ? (
+                      <Square className="w-3.5 h-3.5 fill-current shrink-0" />
+                    ) : (
+                      <Video className="w-4 h-4 shrink-0" />
+                    )}
+                    <span className="font-mono-num tabular-nums whitespace-nowrap">
+                      {!isRecordingStudioVideo
+                        ? '15s+'
+                        : recordingElapsedSec >= STUDIO_VIDEO_MIN_SEC
+                          ? `Guardar ${recordingElapsedSec}s`
+                          : `${String(recordingElapsedSec).padStart(2, '0')}/${STUDIO_VIDEO_MIN_SEC}s`}
+                    </span>
+                  </button>
+                  {isRecordingStudioVideo && recordingElapsedSec < STUDIO_VIDEO_MIN_SEC && (
+                    <button
+                      type="button"
+                      onClick={() => stopStudioVideoRecording(true)}
+                      title="Cancelar grabación"
+                      aria-label="Cancelar grabación de video"
+                      className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#0e131f]/90 hover:bg-[#172033] border border-slate-500/70 text-slate-200 flex items-center justify-center shadow-lg transition-colors"
+                    >
+                      <X className="w-4 h-4 shrink-0" />
+                    </button>
+                  )}
+                </div>
+              )}
               <button
                 type="button"
-                onClick={handleOpenArmorStand}
-                title="Vestir Soporte de Armadura (Modo Creativo)"
-                aria-label="Abrir Soporte de Armadura"
-                className="w-9 h-9 sm:w-auto sm:h-10 sm:px-2.5 rounded-xl border bg-sky-400 hover:bg-sky-300 text-slate-950 border-sky-200 flex items-center justify-center gap-1.5 text-xs font-bold shadow-lg transition-colors"
+                onClick={handleCaptureStudioPhoto}
+                title="Tomar captura PNG limpia sin HUD (P)"
+                aria-label="Descargar captura PNG del personaje sin HUD"
+                className="w-9 h-9 sm:w-auto sm:h-10 sm:px-2.5 rounded-xl border bg-emerald-400 hover:bg-emerald-300 text-slate-950 border-emerald-200 flex items-center justify-center gap-1.5 text-xs font-extrabold shadow-lg transition-colors"
               >
-                <Shield className="w-4 h-4 shrink-0" />
-                <span className="hidden md:inline whitespace-nowrap">Soporte</span>
+                <Download className="w-4 h-4 shrink-0" />
+                <span className="hidden md:inline whitespace-nowrap">Foto PNG</span>
               </button>
               <button
                 type="button"
@@ -3527,7 +3906,7 @@ export default function App() {
                 className="w-9 h-9 sm:w-auto sm:h-10 sm:px-2.5 rounded-xl border bg-[#0e131f]/90 hover:bg-[#172033] border-sky-300/60 text-sky-100 flex items-center justify-center gap-1.5 text-xs font-semibold shadow-lg transition-colors"
               >
                 <EyeOff className="w-4 h-4 shrink-0 text-sky-300" />
-                <span className="hidden sm:inline whitespace-nowrap">Ocultar HUD</span>
+                <span className="hidden lg:inline whitespace-nowrap">Ocultar HUD</span>
               </button>
             </>
           )}
@@ -3768,6 +4147,7 @@ export default function App() {
       {/* ULTRA-SLIM ARMOR STAND BOTTOM BAR: Pinned flush to the very bottom edge on mobile & desktop */}
       {demoStarted &&
         currentZone === 'photo_studio' &&
+        studioSubZone === 'stand_zone' &&
         studioCameraTarget === 'stand' &&
         !hideStudioHud && (
           <div className="pointer-events-none fixed bottom-1.5 sm:bottom-2.5 inset-x-2 z-20 flex justify-center">
@@ -3782,11 +4162,20 @@ export default function App() {
               </button>
               <button
                 type="button"
+                onClick={handleCaptureStudioPhoto}
+                title="Descargar captura PNG sin HUD (P)"
+                className="px-2.5 py-1.5 rounded-lg bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-extrabold text-[11px] sm:text-xs flex items-center gap-1 whitespace-nowrap transition-colors"
+              >
+                <Download className="w-3.5 h-3.5 shrink-0" />
+                <span>Foto</span>
+              </button>
+              <button
+                type="button"
                 onClick={handleToggleStudioCameraTarget}
                 className="px-2.5 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-[11px] sm:text-xs flex items-center gap-1 whitespace-nowrap transition-colors"
               >
                 <Camera className="w-3.5 h-3.5 shrink-0" />
-                <span>Volver a Elid</span>
+                <span>Elid</span>
               </button>
               <button
                 type="button"

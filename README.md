@@ -4,6 +4,20 @@ Videojuego **RPG de acción 3D en tiempo real** construido con **React, TypeScri
 
 ---
 
+## Vista Previa
+
+<p align="center">
+  <a href="./docs/media/elid-vista-previa.mp4">
+    <img src="./docs/media/elid-vista-previa.gif" alt="Vista previa 360° de Elid con Alas de Reencarnación, Aureola y Pentagrama" width="320" />
+  </a>
+</p>
+
+<p align="center">
+  <sub>Vista 360° de <strong>Elid</strong> en el Estudio Blanco — <a href="./docs/media/elid-vista-previa.mp4">Ver / descargar video completo en HD (MP4, 17s)</a></sub>
+</p>
+
+---
+
 ## Características Principales Implementadas
 
 ### 1. Personaje 3D Articulado (Elid) y Sistema de Equipamiento
@@ -77,6 +91,12 @@ Videojuego **RPG de acción 3D en tiempo real** construido con **React, TypeScri
 ## Arquitectura del Proyecto
 
 ```text
+docs/
+└── media/
+    ├── elid-vista-previa.mp4     # Video oficial en HD (17s) de Elid en Estudio Blanco
+    └── elid-vista-previa.gif     # Vista previa animada embebida en GitHub README
+godot_export/
+└── cronicas_del_alba_alas/       # Exportación de Alas Reencarnación 1–3, Aureola y Pentagrama para Godot 4
 src/
 ├── App.tsx                       # Estado principal, HUD, guardado local, Modo Daltónico y flujo de zonas
 ├── index.css                     # Estilos Tailwind CSS v4 y filtros de daltonización
@@ -95,6 +115,7 @@ src/
 │   ├── world.ts                  # Cementerio del Alba y altar rúnico secreto
 │   ├── physics.ts                # Colisiones, altura de suelo y física de movimiento
 │   ├── portalAndTrialRealm.ts    # Portales dimensionales, altar secreto y Cripta de Pruebas
+│   ├── photoStudioArena.ts       # Estudio Blanco de 2 zonas (Soporte de Armadura + Solo Elid 360°)
 │   ├── secretVaultArena.ts       # Arena 3D del Santuario Secreto (carga diferida/lazy)
 │   ├── bossArena.ts              # Arena del Jefe Coloso Ignis
 │   ├── rescueArena.ts            # Arena de rescate del Escudero Aldric
@@ -103,7 +124,8 @@ src/
 │   ├── textures.ts               # Texturas procedurales en Canvas 2D
 │   └── audio.ts                  # Sintetizador Web Audio API (efectos y música de combate)
 ├── components/
-│   ├── GameCanvas.tsx            # Bucle principal Three.js, cámara, raycasting y combate
+│   ├── GameCanvas.tsx            # Bucle principal Three.js, cámara, captura PNG/video y combate
+│   ├── ArmorStandModal.tsx       # Selector Modo Creativo para vestir el Soporte de Armadura
 │   ├── SecretVaultModals.tsx     # Modales con carga diferida (Portal Secreto, NPCs y Modo Daltónico)
 │   ├── EquipmentInventoryModal.tsx
 │   ├── CharacterStatsModal.tsx

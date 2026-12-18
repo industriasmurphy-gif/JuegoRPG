@@ -235,6 +235,7 @@ export interface PlayerHudSnapshot {
   nearSecretPortal?: boolean;
   nearVaultNpc?: SecretVaultNpcId | null;
   nearPhotoPortal?: boolean;
+  nearSoloZonePortal?: boolean;
   nearArmorStand?: boolean;
   currentZone: WorldZone;
   trialEnemiesAlive: number;
