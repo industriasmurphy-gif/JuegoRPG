@@ -140,6 +140,9 @@ npm run build
 ```
 
 ---
+## Vista Previa del personaje
+
+
 
 ## Cómo Contribuir
 
