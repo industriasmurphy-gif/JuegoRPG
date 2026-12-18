@@ -36,7 +36,7 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
         <div className="min-h-screen w-full bg-slate-950 text-slate-100 flex items-center justify-center p-6">
           <div className="max-w-md w-full rounded-xl border border-amber-500/35 bg-slate-900/95 p-6 text-center shadow-2xl">
             <h1 className="text-lg font-bold text-amber-300 mb-2">
-              Algo salió mal en Elid: Crónicas del Alba
+              Algo salió mal en Crónicas del Alba
             </h1>
             <p className="text-sm text-slate-300 mb-4">
               Tu progreso local sigue a salvo. Recarga para continuar jugando.

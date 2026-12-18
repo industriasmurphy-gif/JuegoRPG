@@ -1,4 +1,4 @@
-# Elid: Crónicas del Alba — RPG de Acción 3D Web
+# Crónicas del Alba — RPG de Acción 3D Web
 
 Videojuego **RPG de acción 3D en tiempo real** construido con **React, TypeScript, Three.js y Tailwind CSS**, jugable tanto en navegador de escritorio como en dispositivos móviles con controles táctiles. Todo el progreso se guarda localmente (sin backend obligatorio ni costes de nube).
 

@@ -2902,7 +2902,7 @@ export default function App() {
             </div>
             <div>
               <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-amber-50 tracking-tight">
-                Elid: Crónicas del Alba
+                Crónicas del Alba
               </h1>
               <p className="text-xs text-slate-300 mt-1.5 leading-relaxed">
                 Elige tu clase con Valerius, aprende tus 3 Libros de Habilidad, forja gemas al yunque y conquista las 3 pruebas de Reencarnación.
