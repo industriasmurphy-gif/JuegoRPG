@@ -1,0 +1,18 @@
+; Engine configuration file.
+; Paquete exportado desde Crónicas del Alba — Alas de Reencarnación 1, 2 y 3 + Aureola + Pentagrama
+; Compatible con Godot 4.2, 4.3 y 4.4+
+
+config_version=5
+
+[application]
+
+config/name="Cronicas del Alba - Alas de Reencarnacion"
+config/description="Sistema 3D modular de las alas asimetricas (Angel izquierda + Murcielago derecha), Aureola blanca/carmesi y Pentagrama neon de Reencarnacion 1, 2 y 3."
+run/main_scene="res://scenes/DemoAlas.tscn"
+config/features=PackedStringArray("4.2", "Forward Plus")
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+anti_aliasing/quality/msaa_3d=2

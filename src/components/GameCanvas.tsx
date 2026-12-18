@@ -20,6 +20,7 @@ import {
   createSecretAltarAndPortal,
   createTrialRealm,
 } from '../game/portalAndTrialRealm';
+import type { PhotoStudioArenaController } from '../game/photoStudioArena';
 import type { createReincarnationArena } from '../game/reincarnationArena';
 import { createReincarnationNpc } from '../game/reincarnationNpc';
 import type { createRescueArena } from '../game/rescueArena';
@@ -68,10 +69,16 @@ interface GameCanvasProps {
   onReincarnationNpcTap: (tier: ReincarnationTier) => void;
   onReincarnationCompleted: (tier: ReincarnationTier) => void;
   onClassVendorTap: (classId: PlayableClassId) => void;
+  armorStandGear: EquippedGear;
+  armorStandYaw: number;
+  armorStandAutoSpin: boolean;
+  studioCameraTarget?: 'player' | 'stand';
   onPortalInteract: () => void;
   onBossPortalInteract: () => void;
   onSecretAltarInteract: () => void;
   onSecretPortalInteract: () => void;
+  onPhotoPortalInteract: () => void;
+  onArmorStandInteract: () => void;
   onVaultNpcTap: (npcId: SecretVaultNpcId) => void;
   onQuestEnemyDefeated: () => void;
   onEnemyRally: () => void;
@@ -114,6 +121,7 @@ function retryArenaImport<T>(loader: () => Promise<T>, attempts = 3): Promise<T>
 }
 
 const _camTarget = new THREE.Vector3();
+const _smoothCamTarget = new THREE.Vector3();
 const _desiredCamPos = new THREE.Vector3();
 const _pointerNdc = new THREE.Vector2();
 
@@ -144,10 +152,16 @@ export function GameCanvas({
   onReincarnationNpcTap,
   onReincarnationCompleted,
   onClassVendorTap,
+  armorStandGear,
+  armorStandYaw,
+  armorStandAutoSpin,
+  studioCameraTarget = 'player',
   onPortalInteract,
   onBossPortalInteract,
   onSecretAltarInteract,
   onSecretPortalInteract,
+  onPhotoPortalInteract,
+  onArmorStandInteract,
   onVaultNpcTap,
   onQuestEnemyDefeated,
   onEnemyRally,
@@ -197,10 +211,16 @@ export function GameCanvas({
   const onReincarnationNpcTapRef = useRef(onReincarnationNpcTap);
   const onReincarnationCompletedRef = useRef(onReincarnationCompleted);
   const onClassVendorTapRef = useRef(onClassVendorTap);
+  const armorStandGearRef = useRef(armorStandGear);
+  const armorStandYawRef = useRef(armorStandYaw);
+  const armorStandAutoSpinRef = useRef(armorStandAutoSpin);
+  const studioCameraTargetRef = useRef<'player' | 'stand'>(studioCameraTarget);
   const onPortalInteractRef = useRef(onPortalInteract);
   const onBossPortalInteractRef = useRef(onBossPortalInteract);
   const onSecretAltarInteractRef = useRef(onSecretAltarInteract);
   const onSecretPortalInteractRef = useRef(onSecretPortalInteract);
+  const onPhotoPortalInteractRef = useRef(onPhotoPortalInteract);
+  const onArmorStandInteractRef = useRef(onArmorStandInteract);
   const onVaultNpcTapRef = useRef(onVaultNpcTap);
   const onQuestEnemyDefeatedRef = useRef(onQuestEnemyDefeated);
   const onEnemyRallyRef = useRef(onEnemyRally);
@@ -243,10 +263,16 @@ export function GameCanvas({
   onReincarnationNpcTapRef.current = onReincarnationNpcTap;
   onReincarnationCompletedRef.current = onReincarnationCompleted;
   onClassVendorTapRef.current = onClassVendorTap;
+  armorStandGearRef.current = armorStandGear;
+  armorStandYawRef.current = armorStandYaw;
+  armorStandAutoSpinRef.current = armorStandAutoSpin;
+  studioCameraTargetRef.current = studioCameraTarget;
   onPortalInteractRef.current = onPortalInteract;
   onBossPortalInteractRef.current = onBossPortalInteract;
   onSecretAltarInteractRef.current = onSecretAltarInteract;
   onSecretPortalInteractRef.current = onSecretPortalInteract;
+  onPhotoPortalInteractRef.current = onPhotoPortalInteract;
+  onArmorStandInteractRef.current = onArmorStandInteract;
   onVaultNpcTapRef.current = onVaultNpcTap;
   onQuestEnemyDefeatedRef.current = onQuestEnemyDefeated;
   onEnemyRallyRef.current = onEnemyRally;
@@ -274,12 +300,22 @@ export function GameCanvas({
     ((zone: WorldZone, quest: ClassQuestState | null, rescueStatus: RescueMissionStatus) => void) | null
   >(null);
   const syncSecretPortalRef = useRef<((unlocked: boolean) => void) | null>(null);
+  const syncArmorStandGearRef = useRef<((gear: EquippedGear) => void) | null>(null);
+  const syncArmorStandRotRef = useRef<((yaw: number, autoSpin: boolean) => void) | null>(null);
   const respawnBossRef = useRef<(() => void) | null>(null);
   const faceAlignRequestedRef = useRef(false);
 
   useEffect(() => {
     characterApplyEquipRef.current?.(equippedGear);
   }, [equippedGear]);
+
+  useEffect(() => {
+    syncArmorStandGearRef.current?.(armorStandGear);
+  }, [armorStandGear]);
+
+  useEffect(() => {
+    syncArmorStandRotRef.current?.(armorStandYaw, armorStandAutoSpin);
+  }, [armorStandYaw, armorStandAutoSpin]);
 
   useEffect(() => {
     syncSecretPortalRef.current?.(secretPortalUnlocked);
@@ -480,6 +516,16 @@ export function GameCanvas({
       secretAltarPortal.setUnlocked(unlocked);
     };
 
+    const photoPortalPos = world.physics.photoPortalPosition ?? { x: 6.4, y: 0, z: 6.2 };
+    const photoPortal = createDimensionalPortal(photoPortalPos, 'studio', {
+      title: 'ESTUDIO BLANCO',
+      subtitle: 'Fotos · Video · Soporte',
+      accentCss: '#7dd3fc',
+    });
+    photoPortal.group.rotation.y = -Math.PI * 0.75;
+    photoPortal.setActive(true);
+    scene.add(photoPortal.group);
+
     // ALL 5 secondary arenas are built / imported strictly on-demand on first portal entry
     // (zero startup network requests, zero startup GPU/VRAM spike in Cemetery!)
     let trialRealm: TrialRealmController | null = null;
@@ -594,6 +640,33 @@ export function GameCanvas({
         });
     };
 
+    let photoStudioArena: PhotoStudioArenaController | null = null;
+    let photoStudioLoading = false;
+    const ensurePhotoStudioLoaded = () => {
+      if (photoStudioArena || photoStudioLoading) return;
+      photoStudioLoading = true;
+      retryArenaImport(() => import('../game/photoStudioArena'))
+        .then(({ createPhotoStudioArena }) => {
+          photoStudioLoading = false;
+          if (disposed) return;
+          const built = createPhotoStudioArena(maxAnisotropy);
+          built.applyStandGear(armorStandGearRef.current);
+          built.setStandRotation(armorStandYawRef.current, armorStandAutoSpinRef.current);
+          built.group.visible = appliedZone === 'photo_studio';
+          scene.add(built.group);
+          photoStudioArena = built;
+        })
+        .catch(() => {
+          photoStudioLoading = false;
+        });
+    };
+    syncArmorStandGearRef.current = (gear: EquippedGear) => {
+      photoStudioArena?.applyStandGear(gear);
+    };
+    syncArmorStandRotRef.current = (yaw: number, autoSpin: boolean) => {
+      photoStudioArena?.setStandRotation(yaw, autoSpin);
+    };
+
     const elid = createJotanaCharacter(maxAnisotropy);
     elid.applyEquipment(gearRef.current);
     scene.add(elid.root);
@@ -686,6 +759,30 @@ export function GameCanvas({
         v.group.visible = visible;
       });
       secretAltarPortal.group.visible = visible;
+      photoPortal.group.visible = visible;
+    };
+
+    const applySceneLightingProfile = (studioWhite: boolean) => {
+      const fog = scene.fog as THREE.FogExp2;
+      if (studioWhite) {
+        hemiLight.color.setHex(0xffffff);
+        hemiLight.groundColor.setHex(0xe2e8f0);
+        hemiLight.intensity = 1.32;
+        moonLight.color.setHex(0xffffff);
+        moonLight.intensity = 1.65;
+        rimLight.color.setHex(0xe0f2fe);
+        rimLight.intensity = 0.9;
+        fog.density = 0.004;
+      } else {
+        hemiLight.color.setHex(0x7c92c4);
+        hemiLight.groundColor.setHex(0x1a202c);
+        hemiLight.intensity = 0.86;
+        moonLight.color.setHex(0xc8daff);
+        moonLight.intensity = 1.55;
+        rimLight.color.setHex(0x8a70ff);
+        rimLight.intensity = 0.72;
+        fog.density = 0.028;
+      }
     };
 
     const syncPortalAndZone = (
@@ -696,6 +793,7 @@ export function GameCanvas({
       const prevZone = appliedZone;
       const zoneChanged = zone !== appliedZone;
       appliedZone = zone;
+      applySceneLightingProfile(zone === 'photo_studio');
 
       const hideAllArenas = () => {
         if (trialRealm) trialRealm.group.visible = false;
@@ -703,6 +801,7 @@ export function GameCanvas({
         if (rescueArena) rescueArena.group.visible = false;
         if (reincarnationArena) reincarnationArena.group.visible = false;
         if (secretVaultArena) secretVaultArena.group.visible = false;
+        if (photoStudioArena) photoStudioArena.group.visible = false;
       };
 
       if (zone === 'trial_arena') {
@@ -833,6 +932,35 @@ export function GameCanvas({
           physicsState.facingAngle = Math.PI;
           cameraYaw = 0;
         }
+      } else if (zone === 'photo_studio') {
+        setCemeteryVisibility(false);
+        cemeteryPortal.setActive(false);
+        bossPortal.setActive(false);
+        moonMesh.visible = false;
+        hideAllArenas();
+        ensurePhotoStudioLoaded();
+        if (photoStudioArena) {
+          photoStudioArena.group.visible = true;
+          photoStudioArena.applyStandGear(armorStandGearRef.current);
+          photoStudioArena.setStandRotation(armorStandYawRef.current, armorStandAutoSpinRef.current);
+        }
+
+        const studioWhiteHex = 0xffffff;
+        (scene.background as THREE.Color).setHex(studioWhiteHex);
+        (scene.fog as THREE.FogExp2).color.setHex(studioWhiteHex);
+
+        if (zoneChanged) {
+          // Spawn beside the center translucent Armor Stand facing the camera for clean photos & video
+          physicsState.x = -2.3;
+          physicsState.y = 0;
+          physicsState.z = 2.0;
+          physicsState.vx = 0;
+          physicsState.vy = 0;
+          physicsState.vz = 0;
+          physicsState.groundY = 0;
+          physicsState.facingAngle = 0;
+          cameraYaw = 0;
+        }
       } else {
         if (zoneChanged && prevZone === 'trial_arena' && trialRealm) {
           const leftoverDrop = trialRealm.collectPendingGroundDrop();
@@ -866,6 +994,11 @@ export function GameCanvas({
             physicsState.y = 0;
             physicsState.z = secretAltarPos.z - 2.3;
             physicsState.facingAngle = -Math.PI * 0.75;
+          } else if (prevZone === 'photo_studio') {
+            physicsState.x = photoPortalPos.x - 2.1;
+            physicsState.y = 0;
+            physicsState.z = photoPortalPos.z - 2.1;
+            physicsState.facingAngle = -Math.PI * 0.75;
           } else {
             physicsState.x = 0;
             physicsState.y = 0;
@@ -897,6 +1030,11 @@ export function GameCanvas({
     let dragStartX = 0;
     let dragStartY = 0;
     let dragMoved = false;
+    const activeTouchPointers = new Map<number, { x: number; y: number }>();
+    let lastPinchDist = 0;
+    let studioZoomTarget = 1.0;
+    let studioZoomCurrent = 1.0;
+    let camTargetInitialized = false;
 
     const raycaster = new THREE.Raycaster();
     const keys: Record<string, boolean> = {};
@@ -961,6 +1099,25 @@ export function GameCanvas({
           return;
         }
 
+        if (currentZoneRef.current === 'photo_studio' && photoStudioArena) {
+          const retDist = Math.hypot(
+            physicsState.x - photoStudioArena.returnPortalPosition.x,
+            physicsState.z - photoStudioArena.returnPortalPosition.z,
+          );
+          if (retDist <= 2.4) {
+            onPhotoPortalInteractRef.current();
+            return;
+          }
+          const standDist = Math.hypot(
+            physicsState.x - photoStudioArena.armorStandPosition.x,
+            physicsState.z - photoStudioArena.armorStandPosition.z,
+          );
+          if (standDist <= 2.9) {
+            onArmorStandInteractRef.current();
+          }
+          return;
+        }
+
         const portalDist = activeQuestRef.current
           ? Math.hypot(
               physicsState.x - world.physics.portalPosition.x,
@@ -975,6 +1132,10 @@ export function GameCanvas({
           physicsState.x - secretAltarPos.x,
           physicsState.z - secretAltarPos.z,
         );
+        const photoPortalDist = Math.hypot(
+          physicsState.x - photoPortalPos.x,
+          physicsState.z - photoPortalPos.z,
+        );
         const masterDist = Math.hypot(
           physicsState.x - world.physics.classMasterPosition.x,
           physicsState.z - world.physics.classMasterPosition.z,
@@ -987,6 +1148,7 @@ export function GameCanvas({
         const candidates: Array<{ dist: number; max: number; run: () => void }> = [
           { dist: portalDist, max: 1.75, run: () => onPortalInteractRef.current() },
           { dist: bossPortalDist, max: 1.75, run: () => onBossPortalInteractRef.current() },
+          { dist: photoPortalDist, max: 2.35, run: () => onPhotoPortalInteractRef.current() },
           {
             dist: secretAltarDist,
             max: 2.35,
@@ -1018,6 +1180,16 @@ export function GameCanvas({
 
     const onPointerDown = (e: PointerEvent) => {
       gameAudio.unlock();
+      if (e.pointerType === 'touch') {
+        activeTouchPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (activeTouchPointers.size === 2) {
+          const pts = Array.from(activeTouchPointers.values());
+          lastPinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+          dragPointerId = null;
+          dragMoved = true;
+          return;
+        }
+      }
       if (dragPointerId !== null) return;
       dragPointerId = e.pointerId;
       dragStartX = e.clientX;
@@ -1026,6 +1198,20 @@ export function GameCanvas({
     };
 
     const onPointerMove = (e: PointerEvent) => {
+      if (e.pointerType === 'touch' && activeTouchPointers.has(e.pointerId)) {
+        activeTouchPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (activeTouchPointers.size === 2 && currentZoneRef.current === 'photo_studio') {
+          const pts = Array.from(activeTouchPointers.values());
+          const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+          if (lastPinchDist > 8 && dist > 8) {
+            const ratio = lastPinchDist / dist;
+            studioZoomTarget = THREE.MathUtils.clamp(studioZoomTarget * ratio, 0.45, 1.9);
+          }
+          lastPinchDist = dist;
+          dragMoved = true;
+          return;
+        }
+      }
       if (dragPointerId !== e.pointerId) return;
       const dx = e.clientX - dragStartX;
       const dy = e.clientY - dragStartY;
@@ -1033,13 +1219,29 @@ export function GameCanvas({
         dragMoved = true;
         faceAlignRequestedRef.current = false;
       }
+      const isStudioOrbit = currentZoneRef.current === 'photo_studio';
+      const minPitch = isStudioOrbit ? -0.22 : 0.1;
+      const maxPitch = isStudioOrbit ? 1.18 : 1.05;
       cameraYaw -= dx * 0.0065;
-      cameraPitch = THREE.MathUtils.clamp(cameraPitch + dy * 0.0045, 0.1, 1.05);
+      cameraPitch = THREE.MathUtils.clamp(cameraPitch + dy * 0.0045, minPitch, maxPitch);
       dragStartX = e.clientX;
       dragStartY = e.clientY;
     };
 
+    const onWheel = (e: WheelEvent) => {
+      if (currentZoneRef.current !== 'photo_studio') return;
+      e.preventDefault();
+      const deltaFactor = e.deltaY > 0 ? 1.08 : 0.92;
+      studioZoomTarget = THREE.MathUtils.clamp(studioZoomTarget * deltaFactor, 0.45, 1.9);
+    };
+
     const onPointerUp = (e: PointerEvent) => {
+      if (e.pointerType === 'touch') {
+        activeTouchPointers.delete(e.pointerId);
+        if (activeTouchPointers.size < 2) {
+          lastPinchDist = 0;
+        }
+      }
       if (dragPointerId !== e.pointerId) return;
       dragPointerId = null;
 
@@ -1134,6 +1336,18 @@ export function GameCanvas({
           return;
         }
 
+        if (currentZoneRef.current === 'photo_studio' && photoStudioArena) {
+          if (raycaster.intersectObject(photoStudioArena.returnPortal.hitMesh, false).length > 0) {
+            onPhotoPortalInteractRef.current();
+            return;
+          }
+          if (raycaster.intersectObject(photoStudioArena.armorStandHitMesh, false).length > 0) {
+            onArmorStandInteractRef.current();
+            return;
+          }
+          return;
+        }
+
         if (cemeteryPortal.isActive()) {
           if (raycaster.intersectObject(cemeteryPortal.hitMesh, false).length > 0) {
             onPortalInteractRef.current();
@@ -1146,6 +1360,11 @@ export function GameCanvas({
             onBossPortalInteractRef.current();
             return;
           }
+        }
+
+        if (raycaster.intersectObject(photoPortal.hitMesh, false).length > 0) {
+          onPhotoPortalInteractRef.current();
+          return;
         }
 
         if (raycaster.intersectObject(secretAltarPortal.hitMesh, false).length > 0) {
@@ -1242,6 +1461,7 @@ export function GameCanvas({
     window.addEventListener('keyup', onKeyUp);
     window.addEventListener('resize', onResize);
     renderer.domElement.addEventListener('pointerdown', onPointerDown);
+    renderer.domElement.addEventListener('wheel', onWheel, { passive: false });
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
     window.addEventListener('pointercancel', onPointerUp);
@@ -1341,14 +1561,20 @@ export function GameCanvas({
                 ? reincarnationArenaPhysics
                 : zone === 'secret_vault' && secretVaultArena
                   ? secretVaultArena.physics
-                  : world.physics;
+                  : zone === 'photo_studio' && photoStudioArena
+                    ? photoStudioArena.physics
+                    : world.physics;
+
+      const isOrbitingArmorStand =
+        zone === 'photo_studio' && studioCameraTargetRef.current === 'stand';
+      const freezePlayerMove = demoTitleActiveRef.current || isOrbitingArmorStand;
 
       stepPlayerPhysics(
         physicsState,
         {
-          moveX: demoTitleActiveRef.current ? 0 : worldMoveX,
-          moveZ: demoTitleActiveRef.current ? 0 : worldMoveZ,
-          jumpRequested: demoTitleActiveRef.current ? false : jumpReq,
+          moveX: freezePlayerMove ? 0 : worldMoveX,
+          moveZ: freezePlayerMove ? 0 : worldMoveZ,
+          jumpRequested: freezePlayerMove ? false : jumpReq,
           isLevitating,
           speedMultiplier,
         },
@@ -1534,6 +1760,7 @@ export function GameCanvas({
         isGrounded: physicsState.isGrounded,
         isLevitating,
         haloCrimson: haloRedRemainingSec > 0,
+        studioLightBg: zone === 'photo_studio',
         speedMultiplier,
         critBuffActive: critBuffActiveRef.current,
         inCombatDanger: recentCombatDanger,
@@ -2042,6 +2269,8 @@ export function GameCanvas({
       let nearSecretAltar = false;
       let nearSecretPortal = false;
       let nearVaultNpc: SecretVaultNpcId | null = null;
+      let nearPhotoPortal = false;
+      let nearArmorStand = false;
       let rescueSnapshot: PlayerHudSnapshot['rescue'] = undefined;
       let reincarnationSnapshot: PlayerHudSnapshot['reincarnation'] = undefined;
       let reincarnationFocusedTarget: PlayerHudSnapshot['targetNpc'] | null = null;
@@ -2164,6 +2393,13 @@ export function GameCanvas({
         nearSecretAltar = !secretPortalUnlockedRef.current && nearSecretSpot;
         nearSecretPortal = secretPortalUnlockedRef.current && nearSecretSpot;
         secretAltarPortal.update(dt, elapsed, nearSecretSpot);
+
+        const photoDist = Math.hypot(
+          physicsState.x - photoPortalPos.x,
+          physicsState.z - photoPortalPos.z,
+        );
+        nearPhotoPortal = photoDist <= 2.35;
+        photoPortal.update(dt, elapsed, nearPhotoPortal);
       } else if (zone === 'secret_vault') {
         if (secretVaultArena) {
           const retDist = Math.hypot(
@@ -2173,6 +2409,20 @@ export function GameCanvas({
           nearSecretPortal = retDist <= 2.35;
           nearVaultNpc = secretVaultArena.getNearestNpc(physicsState.x, physicsState.z, 2.55);
           secretVaultArena.update(dt, elapsed, physicsState.x, physicsState.z, nearSecretPortal);
+        }
+      } else if (zone === 'photo_studio') {
+        if (photoStudioArena) {
+          const retDist = Math.hypot(
+            physicsState.x - photoStudioArena.returnPortalPosition.x,
+            physicsState.z - photoStudioArena.returnPortalPosition.z,
+          );
+          nearPhotoPortal = retDist <= 2.4;
+          const standDist = Math.hypot(
+            physicsState.x - photoStudioArena.armorStandPosition.x,
+            physicsState.z - photoStudioArena.armorStandPosition.z,
+          );
+          nearArmorStand = standDist <= 2.9;
+          photoStudioArena.update(dt, elapsed, nearPhotoPortal);
         }
       }
 
@@ -2346,7 +2596,7 @@ export function GameCanvas({
       const audioZone =
         zone === 'rescue_arena' || zone === 'reincarnation_arena'
           ? 'trial_arena'
-          : zone === 'secret_vault'
+          : zone === 'secret_vault' || zone === 'photo_studio'
             ? 'cemetery'
             : zone;
       gameAudio.updateBattleAmbience(audioZone, battleAudioIntensity, bossPhase2Active);
@@ -2364,25 +2614,61 @@ export function GameCanvas({
       }
 
       const isFaceCloseUp = zoomModeRef.current === 'close';
-      const camRadius = isFaceCloseUp ? 2.85 : zoomModeRef.current === 'far' ? 10.2 : 6.4;
+      if (zone !== 'photo_studio') {
+        studioZoomTarget = 1.0;
+        studioZoomCurrent = 1.0;
+      } else {
+        studioZoomCurrent = THREE.MathUtils.damp(studioZoomCurrent, studioZoomTarget, 10, dt);
+      }
+
+      const baseCamRadius = isFaceCloseUp ? 2.85 : zoomModeRef.current === 'far' ? 10.2 : 6.4;
+      const camRadius =
+        zone === 'photo_studio'
+          ? THREE.MathUtils.clamp(
+              (isOrbitingArmorStand && !isFaceCloseUp && zoomModeRef.current === 'medium'
+                ? 4.6
+                : baseCamRadius) * studioZoomCurrent,
+              1.65,
+              14.5,
+            )
+          : baseCamRadius;
       const horizDist = camRadius * Math.cos(cameraPitch);
       const vertHeight = camRadius * Math.sin(cameraPitch);
 
-      _camTarget.set(
-        physicsState.x,
-        physicsState.y + physicsState.hoverOffset + (isFaceCloseUp ? 1.44 : 1.12),
-        physicsState.z,
-      );
+      if (isOrbitingArmorStand && photoStudioArena) {
+        const standHover = photoStudioArena.getStandHoverOffset();
+        _camTarget.set(
+          photoStudioArena.armorStandPosition.x,
+          standHover + (isFaceCloseUp ? 1.46 : 1.15),
+          photoStudioArena.armorStandPosition.z,
+        );
+      } else {
+        _camTarget.set(
+          physicsState.x,
+          physicsState.y + physicsState.hoverOffset + (isFaceCloseUp ? 1.44 : 1.12),
+          physicsState.z,
+        );
+      }
+
+      if (!camTargetInitialized) {
+        _smoothCamTarget.copy(_camTarget);
+        camTargetInitialized = true;
+      } else {
+        _smoothCamTarget.x = THREE.MathUtils.damp(_smoothCamTarget.x, _camTarget.x, 9, dt);
+        _smoothCamTarget.y = THREE.MathUtils.damp(_smoothCamTarget.y, _camTarget.y, 9, dt);
+        _smoothCamTarget.z = THREE.MathUtils.damp(_smoothCamTarget.z, _camTarget.z, 9, dt);
+      }
+
       _desiredCamPos.set(
-        _camTarget.x + Math.sin(cameraYaw) * horizDist,
-        _camTarget.y + vertHeight,
-        _camTarget.z + Math.cos(cameraYaw) * horizDist,
+        _smoothCamTarget.x + Math.sin(cameraYaw) * horizDist,
+        Math.max(0.28, _smoothCamTarget.y + vertHeight),
+        _smoothCamTarget.z + Math.cos(cameraYaw) * horizDist,
       );
 
       camera.position.x = THREE.MathUtils.damp(camera.position.x, _desiredCamPos.x, 8, dt);
       camera.position.y = THREE.MathUtils.damp(camera.position.y, _desiredCamPos.y, 8, dt);
       camera.position.z = THREE.MathUtils.damp(camera.position.z, _desiredCamPos.z, 8, dt);
-      camera.lookAt(_camTarget);
+      camera.lookAt(_smoothCamTarget);
 
       renderer.render(scene, camera);
       if (!firstFrameLogged) {
@@ -2528,6 +2814,8 @@ export function GameCanvas({
           nearSecretAltar,
           nearSecretPortal,
           nearVaultNpc,
+          nearPhotoPortal,
+          nearArmorStand,
           currentZone: zone,
           trialEnemiesAlive: zone === 'trial_arena' && trialRealm ? trialRealm.getAliveCount() : 0,
           bossPhase: liveBoss ? liveBoss.phase : 1,
@@ -2558,6 +2846,7 @@ export function GameCanvas({
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('resize', onResize);
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
+      renderer.domElement.removeEventListener('wheel', onWheel);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
       window.removeEventListener('pointercancel', onPointerUp);
@@ -2576,11 +2865,13 @@ export function GameCanvas({
       cemeteryPortal.dispose();
       bossPortal.dispose();
       secretAltarPortal.dispose();
+      photoPortal.dispose();
       trialRealm?.dispose();
       bossArena?.dispose();
       rescueArena?.dispose();
       reincarnationArena?.dispose();
       secretVaultArena?.dispose();
+      photoStudioArena?.dispose();
       world.disposables.forEach((d) => d.dispose());
       envTex.dispose();
       renderer.dispose();

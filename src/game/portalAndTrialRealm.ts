@@ -22,7 +22,8 @@ export interface DimensionalPortalController {
 
 export function createDimensionalPortal(
   pos: { x: number; y: number; z: number },
-  variant: 'enter' | 'return' | 'boss',
+  variant: 'enter' | 'return' | 'boss' | 'studio',
+  floatingLabel?: { title: string; subtitle?: string; accentCss?: string },
 ): DimensionalPortalController {
   const group = new THREE.Group();
   group.position.set(pos.x, pos.y, pos.z);
@@ -42,27 +43,80 @@ export function createDimensionalPortal(
   disposables.push(vortexTex, sparkleTex);
 
   const primaryHex =
-    variant === 'enter' ? 0xd946ef : variant === 'boss' ? 0xef4444 : 0x34d399;
+    variant === 'enter'
+      ? 0xd946ef
+      : variant === 'boss'
+        ? 0xef4444
+        : variant === 'studio'
+          ? 0xf0f9ff
+          : 0x34d399;
   const secondaryHex =
-    variant === 'enter' ? 0xfbbf24 : variant === 'boss' ? 0xf97316 : 0x38bdf8;
+    variant === 'enter'
+      ? 0xfbbf24
+      : variant === 'boss'
+        ? 0xf97316
+        : variant === 'studio'
+          ? 0x7dd3fc
+          : 0x38bdf8;
 
   const stoneMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: variant === 'boss' ? 0x1c1419 : 0x262335,
-      roughness: variant === 'boss' ? 0.68 : 0.78,
-      metalness: variant === 'boss' ? 0.38 : 0.22,
+      color: variant === 'boss' ? 0x1c1419 : variant === 'studio' ? 0xe8edf5 : 0x262335,
+      roughness: variant === 'boss' ? 0.68 : variant === 'studio' ? 0.36 : 0.78,
+      metalness: variant === 'boss' ? 0.38 : variant === 'studio' ? 0.32 : 0.22,
     }),
   );
   const runeMetalMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: secondaryHex,
       emissive: primaryHex,
-      emissiveIntensity: variant === 'boss' ? 1.65 : 1.15,
+      emissiveIntensity: variant === 'boss' ? 1.65 : variant === 'studio' ? 1.4 : 1.15,
       roughness: 0.25,
       metalness: 0.75,
       toneMapped: false,
     }),
   );
+
+  if (floatingLabel) {
+    const labelCanvas = document.createElement('canvas');
+    labelCanvas.width = 512;
+    labelCanvas.height = 128;
+    const lctx = labelCanvas.getContext('2d');
+    if (lctx) {
+      const accent = floatingLabel.accentCss ?? (variant === 'studio' ? '#7dd3fc' : '#34d399');
+      lctx.fillStyle = 'rgba(10, 14, 24, 0.88)';
+      lctx.beginPath();
+      lctx.roundRect(18, 18, 476, 92, 18);
+      lctx.fill();
+      lctx.lineWidth = 3;
+      lctx.strokeStyle = accent;
+      lctx.stroke();
+
+      lctx.textAlign = 'center';
+      lctx.fillStyle = '#ffffff';
+      lctx.font = 'bold 29px sans-serif';
+      lctx.fillText(floatingLabel.title, 256, floatingLabel.subtitle ? 56 : 74);
+      if (floatingLabel.subtitle) {
+        lctx.fillStyle = accent;
+        lctx.font = '600 20px sans-serif';
+        lctx.fillText(floatingLabel.subtitle, 256, 89);
+      }
+    }
+    const labelTex = new THREE.CanvasTexture(labelCanvas);
+    labelTex.colorSpace = THREE.SRGBColorSpace;
+    const labelMat = trackMat(
+      new THREE.SpriteMaterial({
+        map: labelTex,
+        transparent: true,
+        depthWrite: false,
+      }),
+    );
+    disposables.push(labelTex);
+    const labelSprite = new THREE.Sprite(labelMat);
+    labelSprite.scale.set(2.85, 0.72, 1);
+    labelSprite.position.set(0, 3.22, 0);
+    group.add(labelSprite);
+  }
 
   const plinth = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(1.45, 1.65, 0.14, 12)), stoneMat);
   plinth.position.y = 0.07;

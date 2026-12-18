@@ -2,11 +2,13 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } fro
 import {
   ArrowUp,
   Backpack,
+  Camera,
   Coins,
   Compass,
   Crown,
   DoorOpen,
   Eye,
+  EyeOff,
   Flame,
   Gem,
   Palette,
@@ -122,6 +124,11 @@ const TechVendorModal = lazy(() =>
 const SecretPortalModal = lazy(() =>
   retryImport(() =>
     import('./components/SecretVaultModals').then((m) => ({ default: m.SecretPortalModal })),
+  ),
+);
+const ArmorStandModal = lazy(() =>
+  retryImport(() =>
+    import('./components/ArmorStandModal').then((m) => ({ default: m.ArmorStandModal })),
   ),
 );
 const SecretVaultNpcModal = lazy(() =>
@@ -671,6 +678,14 @@ export default function App() {
   );
   const [isSecretPortalModalOpen, setIsSecretPortalModalOpen] = useState(false);
   const [activeVaultNpc, setActiveVaultNpc] = useState<SecretVaultNpcId | null>(null);
+  const [isArmorStandModalOpen, setIsArmorStandModalOpen] = useState(false);
+  const [armorStandGear, setArmorStandGear] = useState<EquippedGear>(() => ({
+    ...EMPTY_EQUIPMENT,
+  }));
+  const [armorStandYaw, setArmorStandYaw] = useState(0);
+  const [armorStandAutoSpin, setArmorStandAutoSpin] = useState(false);
+  const [studioCameraTarget, setStudioCameraTarget] = useState<'player' | 'stand'>('player');
+  const [hideStudioHud, setHideStudioHud] = useState(false);
   const [colorblindMode, setColorblindMode] = useState<ColorblindMode>(
     initial.colorblindMode ?? 'off',
   );
@@ -2343,6 +2358,77 @@ export default function App() {
     }
   }, [showTimedBanner]);
 
+  const handlePhotoPortalInteract = useCallback(() => {
+    gameAudio.playPortalWarp();
+    setIsArmorStandModalOpen(false);
+    if (currentZoneRef.current === 'photo_studio') {
+      setHideStudioHud(false);
+      setStudioCameraTarget('player');
+      setCurrentZone('cemetery');
+      showTimedBanner('Regresaste al Cementerio del Alba.');
+    } else {
+      setStudioCameraTarget('player');
+      setCurrentZone('photo_studio');
+      showTimedBanner(
+        'Estudio en Blanco listo. Toca el Soporte (Modo Creativo) o pulsa "Cámara: Soporte" para girarlo 360°.',
+      );
+    }
+  }, [showTimedBanner]);
+
+  const handleToggleStudioCameraTarget = useCallback(() => {
+    setStudioCameraTarget((prev) => {
+      const next = prev === 'player' ? 'stand' : 'player';
+      showTimedBanner(
+        next === 'stand'
+          ? 'Cámara 3ª persona en el Soporte. Arrastra para girar 360° y usa rueda o pellizco para zoom.'
+          : 'Cámara devuelta al personaje principal (Elid).',
+      );
+      return next;
+    });
+  }, [showTimedBanner]);
+
+  const handleOpenArmorStand = useCallback(() => {
+    setIsArmorStandModalOpen(true);
+  }, []);
+
+  const handleEquipArmorStandSlot = useCallback(
+    (slot: EquipmentSlot, item: GameItem | null) => {
+      gameAudio.playEquip(Boolean(item));
+      setArmorStandGear((prev) => ({
+        ...prev,
+        [slot]: item,
+      }));
+    },
+    [],
+  );
+
+  const handleCopyGearToArmorStand = useCallback(() => {
+    gameAudio.playEquip(true);
+    setArmorStandGear({ ...equippedGear });
+    showTimedBanner('Equipo actual de Elid copiado al Soporte de Armadura.');
+  }, [equippedGear, showTimedBanner]);
+
+  const handleClearArmorStand = useCallback(() => {
+    gameAudio.playEquip(false);
+    setArmorStandGear({ ...EMPTY_EQUIPMENT });
+    showTimedBanner('Soporte de Armadura vaciado.');
+  }, [showTimedBanner]);
+
+  useEffect(() => {
+    if (currentZone !== 'photo_studio') return;
+    const onPhotoKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
+      if (e.code === 'KeyH') {
+        setHideStudioHud((prev) => !prev);
+      } else if (e.code === 'KeyC') {
+        handleToggleStudioCameraTarget();
+      }
+    };
+    window.addEventListener('keydown', onPhotoKey);
+    return () => window.removeEventListener('keydown', onPhotoKey);
+  }, [currentZone, handleToggleStudioCameraTarget]);
+
   const handleVaultNpcTap = useCallback((npcId: SecretVaultNpcId) => {
     setActiveVaultNpc(npcId);
   }, []);
@@ -2537,6 +2623,9 @@ export default function App() {
 
   // Compact 1-line demo objective guide
   const demoObjectiveText = useMemo(() => {
+    if (currentZone === 'photo_studio') {
+      return 'Estudio en Blanco · Toca el Soporte central para vestirlo · Portal de regreso atrás';
+    }
     if (currentZone === 'secret_vault') {
       return 'Santuario Secreto · Habla con los NPCs para probar ítems o golpea al Muñeco central';
     }
@@ -2582,6 +2671,26 @@ export default function App() {
     icon: 'portal' | 'boss' | 'crown' | 'wings' | 'store' | 'shield' | 'compass';
     onClick: () => void;
   } | null>(() => {
+    if (currentZone === 'photo_studio') {
+      if (studioCameraTarget === 'stand') return null;
+      if (hud.nearPhotoPortal) {
+        return {
+          label: 'Volver al Cementerio',
+          toneClass: 'bg-emerald-400 hover:bg-emerald-300 text-slate-950 border-emerald-100',
+          icon: 'portal',
+          onClick: handlePhotoPortalInteract,
+        };
+      }
+      if (hud.nearArmorStand) {
+        return {
+          label: 'Soporte de Armadura',
+          toneClass: 'bg-sky-400 hover:bg-sky-300 text-slate-950 border-sky-100',
+          icon: 'shield',
+          onClick: handleOpenArmorStand,
+        };
+      }
+      return null;
+    }
     if (currentZone === 'secret_vault') {
       if (hud.nearSecretPortal) {
         return {
@@ -2674,6 +2783,14 @@ export default function App() {
     }
 
     // Cemetery priority list (shows ONLY 1 clean contextual button!)
+    if (hud.nearPhotoPortal) {
+      return {
+        label: 'Entrar · Estudio Blanco',
+        toneClass: 'bg-gradient-to-r from-white via-sky-200 to-cyan-200 text-slate-950 border-white',
+        icon: 'portal',
+        onClick: handlePhotoPortalInteract,
+      };
+    }
     if (hud.nearSecretPortal) {
       return {
         label: 'Portal · Santuario Secreto',
@@ -2776,20 +2893,24 @@ export default function App() {
     handleOpenClassMaster,
     handleOpenClassVendor,
     handleOpenMerchant,
+    handleOpenArmorStand,
     handleOpenMissionBoard,
     handleOpenReincarnationNpc,
     handleOpenSecretAltar,
     handleOpenTechVendor,
+    handlePhotoPortalInteract,
     handlePortalInteract,
     handleRespawnBoss,
     handleSecretPortalInteract,
     handleVaultNpcTap,
     hud.bossDefeated,
+    hud.nearArmorStand,
     hud.nearBossPortal,
     hud.nearClassMaster,
     hud.nearClassVendor,
     hud.nearMerchant,
     hud.nearMissionGiver,
+    hud.nearPhotoPortal,
     hud.nearPortal,
     hud.nearReincarnationNpc,
     hud.nearSecretAltar,
@@ -2799,6 +2920,7 @@ export default function App() {
     hud.rescue?.canTalkToAlly,
     isQuestReadyToTurnIn,
     rescueMissionStatus,
+    studioCameraTarget,
   ]);
 
   return (
@@ -2866,6 +2988,12 @@ export default function App() {
             onBossPortalInteract={handleBossPortalInteract}
             onSecretAltarInteract={handleOpenSecretAltar}
             onSecretPortalInteract={handleSecretPortalInteract}
+            onPhotoPortalInteract={handlePhotoPortalInteract}
+            onArmorStandInteract={handleOpenArmorStand}
+            armorStandGear={armorStandGear}
+            armorStandYaw={armorStandYaw}
+            armorStandAutoSpin={armorStandAutoSpin}
+            studioCameraTarget={studioCameraTarget}
             onVaultNpcTap={handleVaultNpcTap}
             onQuestEnemyDefeated={handleQuestEnemyDefeated}
             onEnemyRally={handleEnemyRally}
@@ -2930,10 +3058,49 @@ export default function App() {
         </div>
       )}
 
+      {/* CLEAN PHOTO/VIDEO CAPTURE RESTORE BUTTON WHEN HUD IS HIDDEN IN WHITE STUDIO */}
+      {demoStarted && currentZone === 'photo_studio' && hideStudioHud && (
+        <div className="fixed top-3 right-3 z-30 flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={handleToggleStudioCameraTarget}
+            title="Alternar cámara 3ª persona entre Elid y el Soporte (C)"
+            aria-label="Alternar cámara entre personaje y soporte"
+            className="px-2.5 py-1.5 rounded-xl bg-slate-900/65 hover:bg-slate-900/90 border border-slate-500/50 text-white text-xs font-semibold flex items-center gap-1.5 shadow-lg"
+          >
+            <Camera className="w-3.5 h-3.5 text-amber-300" />
+            <span>{studioCameraTarget === 'stand' ? 'A Elid' : 'Al Soporte'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setHideStudioHud(false)}
+            title="Mostrar controles (H)"
+            aria-label="Mostrar interfaz del juego"
+            className="px-2.5 py-1.5 rounded-xl bg-slate-900/65 hover:bg-slate-900/90 border border-slate-500/50 text-white text-xs font-semibold flex items-center gap-1.5 shadow-lg"
+          >
+            <Eye className="w-3.5 h-3.5 text-sky-300" />
+            <span>Mostrar HUD</span>
+          </button>
+        </div>
+      )}
+
       {/* TOP HUD BAR: Responsive Non-Overlapping Left Character Frame + Right Utility Controls */}
-      <div className="pointer-events-none fixed top-2.5 inset-x-2.5 sm:top-3 sm:inset-x-3 z-20 flex items-start justify-between gap-2">
-        {/* Left Column: Portrait, Name, HP Bar & Compact Currency */}
-        <div className="flex flex-col items-start gap-1.5 min-w-0 flex-1 max-w-[196px] sm:max-w-[240px]">
+      {!(currentZone === 'photo_studio' && hideStudioHud) && (
+      <div
+        className={`pointer-events-none fixed top-2.5 inset-x-2.5 sm:top-3 sm:inset-x-3 z-20 flex items-start gap-2 ${
+          currentZone === 'photo_studio' && studioCameraTarget === 'stand'
+            ? 'justify-end'
+            : 'justify-between'
+        }`}
+      >
+        {/* Left Column: Portrait, Name, HP Bar & Compact Currency (Hidden while orbiting Armor Stand for unobstructed framing) */}
+        <div
+          className={
+            currentZone === 'photo_studio' && studioCameraTarget === 'stand'
+              ? 'hidden'
+              : 'flex flex-col items-start gap-1.5 min-w-0 flex-1 max-w-[186px] sm:max-w-[240px]'
+          }
+        >
           <button
             type="button"
             onClick={handleOpenStats}
@@ -3228,6 +3395,11 @@ export default function App() {
               <Crown className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-amber-300 shrink-0" />
               <span>Santuario Secreto</span>
             </div>
+          ) : currentZone === 'photo_studio' ? (
+            <div className="px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-lg bg-sky-950/92 border border-sky-300/75 text-[10px] sm:text-[11px] font-bold text-sky-100 flex items-center gap-1">
+              <Camera className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-sky-300 shrink-0" />
+              <span>Estudio Blanco</span>
+            </div>
           ) : (
             <div className="px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-lg bg-fuchsia-950/90 border border-fuchsia-400/50 text-[10px] sm:text-[11px] font-bold text-fuchsia-200">
               Cripta
@@ -3311,22 +3483,72 @@ export default function App() {
 
         {/* Right Column: Compact Utility Actions (Never collides with Elid's portrait bar!) */}
         <div className="pointer-events-auto flex items-center gap-1.5 sm:gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={() => setIsColorblindModalOpen(true)}
-            title="Modo Daltónico y accesibilidad visual"
-            aria-label="Abrir configuración de Modo Daltónico"
-            className={`w-9 h-9 sm:w-auto sm:h-10 sm:px-2.5 rounded-xl border flex items-center justify-center gap-1.5 text-xs font-semibold shadow-lg transition-colors ${
-              isColorblindActive
-                ? 'bg-sky-400 text-slate-950 border-sky-200'
-                : 'bg-[#0e131f]/90 hover:bg-[#172033] border-slate-700/80 text-slate-200'
-            }`}
-          >
-            <Palette
-              className={`w-4 h-4 shrink-0 ${isColorblindActive ? 'text-slate-950' : 'text-sky-300'}`}
-            />
-            <span className="hidden md:inline whitespace-nowrap">Daltónico</span>
-          </button>
+          {currentZone === 'photo_studio' && (
+            <>
+              <button
+                type="button"
+                onClick={handleToggleStudioCameraTarget}
+                title={
+                  studioCameraTarget === 'stand'
+                    ? 'Volver cámara 3ª persona al personaje principal (C)'
+                    : 'Dejar a Elid y pasar cámara 3ª persona al Soporte de Armadura (C)'
+                }
+                aria-label="Cambiar cámara entre personaje y soporte de armadura"
+                className={`w-9 h-9 sm:w-auto sm:h-10 sm:px-2.5 rounded-xl border flex items-center justify-center gap-1.5 text-xs font-bold shadow-lg transition-colors ${
+                  studioCameraTarget === 'stand'
+                    ? 'bg-amber-400 hover:bg-amber-300 text-slate-950 border-amber-200'
+                    : 'bg-[#0e131f]/90 hover:bg-[#172033] border-amber-300/60 text-amber-100'
+                }`}
+              >
+                <Camera
+                  className={`w-4 h-4 shrink-0 ${
+                    studioCameraTarget === 'stand' ? 'text-slate-950' : 'text-amber-300'
+                  }`}
+                />
+                <span className="hidden sm:inline whitespace-nowrap">
+                  {studioCameraTarget === 'stand' ? 'Volver a Elid' : 'Cámara: Soporte'}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={handleOpenArmorStand}
+                title="Vestir Soporte de Armadura (Modo Creativo)"
+                aria-label="Abrir Soporte de Armadura"
+                className="w-9 h-9 sm:w-auto sm:h-10 sm:px-2.5 rounded-xl border bg-sky-400 hover:bg-sky-300 text-slate-950 border-sky-200 flex items-center justify-center gap-1.5 text-xs font-bold shadow-lg transition-colors"
+              >
+                <Shield className="w-4 h-4 shrink-0" />
+                <span className="hidden md:inline whitespace-nowrap">Soporte</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setHideStudioHud(true)}
+                title="Ocultar HUD para grabar o tomar fotos (H)"
+                aria-label="Ocultar interfaz para fotos y video"
+                className="w-9 h-9 sm:w-auto sm:h-10 sm:px-2.5 rounded-xl border bg-[#0e131f]/90 hover:bg-[#172033] border-sky-300/60 text-sky-100 flex items-center justify-center gap-1.5 text-xs font-semibold shadow-lg transition-colors"
+              >
+                <EyeOff className="w-4 h-4 shrink-0 text-sky-300" />
+                <span className="hidden sm:inline whitespace-nowrap">Ocultar HUD</span>
+              </button>
+            </>
+          )}
+          {currentZone !== 'photo_studio' && (
+            <button
+              type="button"
+              onClick={() => setIsColorblindModalOpen(true)}
+              title="Modo Daltónico y accesibilidad visual"
+              aria-label="Abrir configuración de Modo Daltónico"
+              className={`w-9 h-9 sm:w-auto sm:h-10 sm:px-2.5 rounded-xl border flex items-center justify-center gap-1.5 text-xs font-semibold shadow-lg transition-colors ${
+                isColorblindActive
+                  ? 'bg-sky-400 text-slate-950 border-sky-200'
+                  : 'bg-[#0e131f]/90 hover:bg-[#172033] border-slate-700/80 text-slate-200'
+              }`}
+            >
+              <Palette
+                className={`w-4 h-4 shrink-0 ${isColorblindActive ? 'text-slate-950' : 'text-sky-300'}`}
+              />
+              <span className="hidden md:inline whitespace-nowrap">Daltónico</span>
+            </button>
+          )}
 
           <button
             type="button"
@@ -3355,20 +3577,23 @@ export default function App() {
             {muted ? <VolumeX className="w-4 h-4 text-slate-400" /> : <Volume2 className="w-4 h-4 text-amber-300" />}
           </button>
 
-          <button
-            type="button"
-            onClick={handleResetDemo}
-            title="Reiniciar cofre e inventario"
-            aria-label="Reiniciar cofre e inventario"
-            className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#0e131f]/90 hover:bg-[#172033] border border-slate-700/80 text-slate-200 flex items-center justify-center shadow-lg"
-          >
-            <RotateCcw className="w-4 h-4 text-slate-300" />
-          </button>
+          {currentZone !== 'photo_studio' && (
+            <button
+              type="button"
+              onClick={handleResetDemo}
+              title="Reiniciar cofre e inventario"
+              aria-label="Reiniciar cofre e inventario"
+              className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#0e131f]/90 hover:bg-[#172033] border border-slate-700/80 text-slate-200 flex items-center justify-center shadow-lg"
+            >
+              <RotateCcw className="w-4 h-4 text-slate-300" />
+            </button>
+          )}
         </div>
       </div>
+      )}
 
-      {/* COMPACT 1-LINE OBJECTIVE GUIDE (Only when no target HUD is active) */}
-      {demoStarted && !showTargetHud && (
+      {/* COMPACT 1-LINE OBJECTIVE GUIDE (Hidden in Photo Studio so top canvas stays clean!) */}
+      {demoStarted && !showTargetHud && currentZone !== 'photo_studio' && (
         <div className="pointer-events-none fixed top-[108px] sm:top-3 left-1/2 -translate-x-1/2 z-10 px-2.5 max-w-[min(320px,calc(100vw-20px))]">
           <div className="px-3 py-1 rounded-lg bg-[#0d1322]/85 border border-amber-400/30 text-[10px] sm:text-[11px] font-semibold text-amber-100/95 text-center truncate shadow-md">
             {demoObjectiveText}
@@ -3377,7 +3602,7 @@ export default function App() {
       )}
 
       {/* TOP-CENTER: Training NPC / Trial / Reincarnation / Raid Boss Target Bar & Live Hit Damage */}
-      {demoStarted && showTargetHud && (
+      {demoStarted && showTargetHud && currentZone !== 'photo_studio' && (
         <div
           className={`pointer-events-none fixed top-[92px] sm:top-3 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-1.5 ${
             currentZone === 'boss_arena' || currentZone === 'reincarnation_arena'
@@ -3490,15 +3715,17 @@ export default function App() {
       )}
 
       {/* Non-Overlapping Lower-Center Notification Dock (Never collides with enemy names or HP bars!) */}
-      {demoStarted && bannerMessage && (
+      {demoStarted && bannerMessage && !(currentZone === 'photo_studio' && hideStudioHud) && (
         <div
           className={`pointer-events-none fixed left-1/2 -translate-x-1/2 z-25 px-3 w-full max-w-md flex justify-center transition-[bottom] duration-150 ${
-            contextualAction
-              ? 'bottom-[218px] sm:bottom-[198px]'
-              : 'bottom-[152px] sm:bottom-[104px]'
+            currentZone === 'photo_studio' && studioCameraTarget === 'stand'
+              ? 'bottom-[54px]'
+              : contextualAction
+                ? 'bottom-[218px] sm:bottom-[198px]'
+                : 'bottom-[152px] sm:bottom-[104px]'
           }`}
         >
-          <div className="pointer-events-auto flex items-center gap-2 px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl bg-[#0b101c]/94 border border-amber-400/50 text-[11px] sm:text-xs text-amber-100 shadow-[0_8px_28px_rgba(0,0,0,0.75)] backdrop-blur-sm">
+          <div className="pointer-events-auto flex items-center gap-2 px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl bg-[#0b101c]/94 border border-amber-400/50 text-[11px] sm:text-xs text-amber-100 shadow-[0_8px_28px_rgba(0,0,0,0.75)]">
             <span className="leading-snug text-center">{bannerMessage}</span>
             <button
               type="button"
@@ -3513,12 +3740,18 @@ export default function App() {
       )}
 
       {/* SINGLE CENTERED CONTEXTUAL INTERACTION BUTTON (Raised cleanly above mobile joystick & skill buttons!) */}
-      {demoStarted && contextualAction && (
-        <div className="pointer-events-none fixed bottom-[162px] sm:bottom-[142px] left-1/2 -translate-x-1/2 z-30 px-3 max-w-[calc(100vw-24px)]">
+      {demoStarted && contextualAction && !(currentZone === 'photo_studio' && hideStudioHud) && (
+        <div
+          className={`pointer-events-none fixed left-1/2 -translate-x-1/2 z-30 px-3 max-w-[calc(100vw-24px)] ${
+            currentZone === 'photo_studio'
+              ? 'bottom-[118px] sm:bottom-[118px]'
+              : 'bottom-[162px] sm:bottom-[142px]'
+          }`}
+        >
           <button
             type="button"
             onClick={contextualAction.onClick}
-            className={`pointer-events-auto min-h-[44px] sm:min-h-[46px] px-4 py-2 rounded-xl active:scale-95 font-bold text-xs sm:text-sm flex items-center gap-1.5 shadow-[0_10px_32px_rgba(0,0,0,0.72)] border transition-transform whitespace-nowrap ${contextualAction.toneClass}`}
+            className={`pointer-events-auto min-h-[42px] sm:min-h-[46px] px-4 py-2 rounded-xl active:scale-95 font-bold text-xs sm:text-sm flex items-center gap-1.5 shadow-[0_10px_32px_rgba(0,0,0,0.72)] border transition-transform whitespace-nowrap ${contextualAction.toneClass}`}
           >
             {contextualAction.icon === 'portal' && <DoorOpen className="w-4 h-4 shrink-0" />}
             {contextualAction.icon === 'boss' && <Skull className="w-4 h-4 shrink-0" />}
@@ -3532,8 +3765,45 @@ export default function App() {
         </div>
       )}
 
+      {/* ULTRA-SLIM ARMOR STAND BOTTOM BAR: Pinned flush to the very bottom edge on mobile & desktop */}
+      {demoStarted &&
+        currentZone === 'photo_studio' &&
+        studioCameraTarget === 'stand' &&
+        !hideStudioHud && (
+          <div className="pointer-events-none fixed bottom-1.5 sm:bottom-2.5 inset-x-2 z-20 flex justify-center">
+            <div className="pointer-events-auto rounded-xl bg-[#0e131f]/92 border border-slate-600/60 px-1.5 py-1.5 shadow-xl flex items-center gap-1.5 max-w-full">
+              <button
+                type="button"
+                onClick={handleOpenArmorStand}
+                className="px-2.5 py-1.5 rounded-lg bg-sky-400 hover:bg-sky-300 text-slate-950 font-bold text-[11px] sm:text-xs flex items-center gap-1 whitespace-nowrap transition-colors"
+              >
+                <Shield className="w-3.5 h-3.5 shrink-0" />
+                <span>Vestir</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleToggleStudioCameraTarget}
+                className="px-2.5 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-[11px] sm:text-xs flex items-center gap-1 whitespace-nowrap transition-colors"
+              >
+                <Camera className="w-3.5 h-3.5 shrink-0" />
+                <span>Volver a Elid</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setHideStudioHud(true)}
+                title="Ocultar HUD (H)"
+                className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600/80 text-sky-100 font-semibold text-[11px] sm:text-xs flex items-center gap-1 whitespace-nowrap transition-colors"
+              >
+                <EyeOff className="w-3.5 h-3.5 shrink-0 text-sky-300" />
+                <span>Ocultar</span>
+              </button>
+            </div>
+          </div>
+        )}
+
       {/* BOTTOM THUMB ZONE: Virtual Joystick (Left) + Mobile ARPG Circular Skill Arc (Right) */}
-      {demoStarted && (
+      {demoStarted &&
+        !(currentZone === 'photo_studio' && (hideStudioHud || studioCameraTarget === 'stand')) && (
         <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20 p-3 sm:p-5 flex items-end justify-between gap-2">
           <div className="pointer-events-auto flex flex-col items-start gap-1.5">
             <VirtualJoystick joystickRef={joystickRef} />
@@ -3880,6 +4150,24 @@ export default function App() {
             onClose={() => setActiveVaultNpc(null)}
             onClaimItem={handleClaimVaultItem}
             onSwitchTestClass={handleSwitchTestClass}
+          />
+        )}
+
+        {isArmorStandModalOpen && (
+          <ArmorStandModal
+            isOpen={isArmorStandModalOpen}
+            standGear={armorStandGear}
+            playerGear={equippedGear}
+            inventory={inventory}
+            autoSpin={armorStandAutoSpin}
+            cameraOnStand={studioCameraTarget === 'stand'}
+            onEquipSlot={handleEquipArmorStandSlot}
+            onCopyFromPlayer={handleCopyGearToArmorStand}
+            onClearAll={handleClearArmorStand}
+            onRotateStep={() => setArmorStandYaw((prev) => prev + Math.PI / 4)}
+            onToggleAutoSpin={() => setArmorStandAutoSpin((prev) => !prev)}
+            onToggleCameraTarget={handleToggleStudioCameraTarget}
+            onClose={() => setIsArmorStandModalOpen(false)}
           />
         )}
 

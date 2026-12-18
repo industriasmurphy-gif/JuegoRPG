@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="WingItemData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://data/WingItemData.gd" id="1_wing_res"]
+
+[resource]
+script = ExtResource("1_wing_res")
+id = "alas_reencarnacion_3"
+display_name = "Reencarnación 3"
+tier = 3
+rarity = "mitico"
+description = "Reliquia dual suprema con 3 alas de ángel a la izquierda y 3 alas de murciélago a la derecha. Incluye estadísticas míticas equivalentes a full gemas Nv. 15 en todos los atributos, levitación, aureola blanca que se tiñe de rojo al matar enemigos, pentagrama rúnico en el suelo y ojos azul claro luminosos."
+hp = 255
+sp = 195
+atk = 110
+def = 103
+vel = 100
+has_levitation = true
+has_halo = true
+has_pentagram = true
+has_celestial_eyes = true
+hover_height = 0.28

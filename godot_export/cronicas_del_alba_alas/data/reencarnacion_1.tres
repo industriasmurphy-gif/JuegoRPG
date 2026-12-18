@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="WingItemData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://data/WingItemData.gd" id="1_wing_res"]
+
+[resource]
+script = ExtResource("1_wing_res")
+id = "alas_reencarnacion_1"
+display_name = "Reencarnación 1"
+tier = 1
+rarity = "raro"
+description = "Reliquia dual inicial con 1 ala de ángel a la izquierda y 1 ala de murciélago a la derecha. Permite levitar sobre el suelo con estadísticas iniciales de ascensión (sin aureola ni pentagrama)."
+hp = 90
+sp = 70
+atk = 40
+def = 38
+vel = 36
+has_levitation = true
+has_halo = false
+has_pentagram = false
+has_celestial_eyes = false
+hover_height = 0.28

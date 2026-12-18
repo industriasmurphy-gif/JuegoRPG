@@ -33,6 +33,7 @@ export interface WorldPhysicsData {
   portalPosition: { x: number; y: number; z: number };
   bossPortalPosition?: { x: number; y: number; z: number };
   secretAltarPosition?: { x: number; y: number; z: number };
+  photoPortalPosition?: { x: number; y: number; z: number };
 }
 
 export interface PlayerPhysicsState {

@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="WingItemData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://data/WingItemData.gd" id="1_wing_res"]
+
+[resource]
+script = ExtResource("1_wing_res")
+id = "alas_reencarnacion_2"
+display_name = "Reencarnación 2"
+tier = 2
+rarity = "epico"
+description = "Reliquia dual intermedia con 2 alas de ángel a la izquierda y 2 alas de murciélago a la derecha. Otorga estadísticas superiores, levitación continua y una aureola blanca celestial que arde en rojo carmesí al derrotar enemigos (sin pentagrama en el piso)."
+hp = 170
+sp = 130
+atk = 75
+def = 70
+vel = 68
+has_levitation = true
+has_halo = true
+has_pentagram = false
+has_celestial_eyes = false
+hover_height = 0.28

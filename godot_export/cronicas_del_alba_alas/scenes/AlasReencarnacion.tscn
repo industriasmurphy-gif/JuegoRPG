@@ -1,0 +1,11 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/AlasReencarnacionController.gd" id="1_ctrl"]
+[ext_resource type="Resource" path="res://data/reencarnacion_3.tres" id="2_r3"]
+
+[node name="AlasReencarnacion" type="Node3D"]
+script = ExtResource("1_ctrl")
+equipped_item = ExtResource("2_r3")
+reencarnacion_tier = 3
+back_mount_position = Vector3(0, 1.24, -0.142)
+halo_position = Vector3(0, 2.02, 0)

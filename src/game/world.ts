@@ -937,6 +937,32 @@ export function buildSanctuaryWorld(maxAnisotropy: number): BuiltWorld {
   group.add(secretRuneRingMesh);
   disposables.push(secretDaisGeo, secretRuneRingGeo, secretRuneRingMat);
 
+  // White Photo & Video Studio Portal Dais (open plaza south-east of Valerius, immediate sightline)
+  const photoPortalPos = { x: 6.4, y: 0, z: 6.2 };
+  const photoDaisGeo = new THREE.CylinderGeometry(1.52, 1.72, 0.14, 16);
+  const photoDaisMat = new THREE.MeshStandardMaterial({
+    color: 0xeaf2fb,
+    roughness: 0.32,
+    metalness: 0.18,
+  });
+  const photoDaisMesh = new THREE.Mesh(photoDaisGeo, photoDaisMat);
+  photoDaisMesh.position.set(photoPortalPos.x, 0.07, photoPortalPos.z);
+  photoDaisMesh.receiveShadow = true;
+  group.add(photoDaisMesh);
+
+  const photoRingGeo = new THREE.TorusGeometry(1.5, 0.03, 8, 28);
+  photoRingGeo.rotateX(Math.PI / 2);
+  const photoRingMat = new THREE.MeshBasicMaterial({
+    color: 0xe0f2fe,
+    transparent: true,
+    opacity: 0.82,
+    toneMapped: false,
+  });
+  const photoRingMesh = new THREE.Mesh(photoRingGeo, photoRingMat);
+  photoRingMesh.position.set(photoPortalPos.x, 0.15, photoPortalPos.z);
+  group.add(photoRingMesh);
+  disposables.push(photoDaisGeo, photoDaisMat, photoRingGeo, photoRingMat);
+
   return {
     group,
     physics: {
@@ -953,6 +979,7 @@ export function buildSanctuaryWorld(maxAnisotropy: number): BuiltWorld {
       portalPosition: portalPos,
       bossPortalPosition: bossPortalPos,
       secretAltarPosition: secretAltarPos,
+      photoPortalPosition: photoPortalPos,
     },
     animatedPads,
     update(elapsed: number) {

@@ -65,6 +65,7 @@ export interface CharacterController {
       isGrounded: boolean;
       isLevitating: boolean;
       haloCrimson?: boolean;
+      studioLightBg?: boolean;
       speedMultiplier?: number;
       critBuffActive?: boolean;
       inCombatDanger?: boolean;
@@ -2924,7 +2925,11 @@ function createSlashArcGeometry(innerR: number, outerR: number, arcRad: number):
   return geo;
 }
 
-export function createJotanaCharacter(maxAnisotropy: number): CharacterController {
+export function createJotanaCharacter(
+  maxAnisotropy: number,
+  options?: { armorStandMode?: boolean },
+): CharacterController {
+  const isArmorStand = Boolean(options?.armorStandMode);
   const root = new THREE.Group();
   const groundEffectsRoot = new THREE.Group();
   const projectilesRoot = new THREE.Group();
@@ -3129,6 +3134,15 @@ export function createJotanaCharacter(maxAnisotropy: number): CharacterControlle
     depthWrite: false,
     toneMapped: false,
   });
+  // Crisp celestial outline ring (inverted-hull BackSide) active across the whole game (celestial white in normal zones, golden-amber on pure-white studio)
+  const haloStudioRimMat = new THREE.MeshBasicMaterial({
+    color: 0xa8d8ff,
+    transparent: true,
+    opacity: 0.94,
+    side: THREE.BackSide,
+    depthWrite: false,
+    toneMapped: false,
+  });
 
   const angelBoneMat = new THREE.MeshStandardMaterial({
     color: 0xfff5e0,
@@ -3218,6 +3232,7 @@ export function createJotanaCharacter(maxAnisotropy: number): CharacterControlle
     haloOuterGlowMat,
     haloAuraDiscMat,
     haloFlareSpriteMat,
+    haloStudioRimMat,
     angelBoneMat,
     batBoneMat,
     batClawMat,
@@ -3430,11 +3445,33 @@ export function createJotanaCharacter(maxAnisotropy: number): CharacterControlle
   addSkinnedLeg(-1, B_L_HIP, B_L_KNEE, B_L_ANKLE);
   addSkinnedLeg(1, B_R_HIP, B_R_KNEE, B_R_ANKLE);
 
+  const standGhostMat = isArmorStand
+    ? new THREE.MeshStandardMaterial({
+        color: 0xb8c7dc,
+        roughness: 0.28,
+        metalness: 0.08,
+        transparent: true,
+        opacity: 0.24,
+        depthWrite: false,
+      })
+    : null;
+  if (standGhostMat) disposables.push(standGhostMat);
+
   const bodyGeo = bodyBuilder.build();
-  const bodyMaterials = [skinMat, tunicMat, sleeveMat, pantsMat, cuffTrimMat, leatherMat, soleMat];
+  const bodyMaterials = standGhostMat
+    ? [
+        standGhostMat,
+        standGhostMat,
+        standGhostMat,
+        standGhostMat,
+        standGhostMat,
+        standGhostMat,
+        standGhostMat,
+      ]
+    : [skinMat, tunicMat, sleeveMat, pantsMat, cuffTrimMat, leatherMat, soleMat];
   const bodySkinnedMesh = new THREE.SkinnedMesh(bodyGeo, bodyMaterials);
-  bodySkinnedMesh.castShadow = true;
-  bodySkinnedMesh.receiveShadow = true;
+  bodySkinnedMesh.castShadow = !isArmorStand;
+  bodySkinnedMesh.receiveShadow = !isArmorStand;
   bodySkinnedMesh.frustumCulled = false;
   bodySkinnedMesh.add(rootBone);
   // CRITICAL: compute world matrices for all 16 bones BEFORE bind() so skeleton boneInverses match exact joint pivots!
@@ -3442,6 +3479,104 @@ export function createJotanaCharacter(maxAnisotropy: number): CharacterControlle
   bodySkinnedMesh.bind(skeleton);
   rig.add(bodySkinnedMesh);
   disposables.push(bodyGeo);
+
+  // Translucent Minecraft-inspired Armor Stand internal wooden/quartz frame + stone plinth
+  if (isArmorStand) {
+    const standWoodMat = new THREE.MeshStandardMaterial({
+      color: 0xc29b6c,
+      roughness: 0.58,
+      metalness: 0.06,
+      transparent: true,
+      opacity: 0.44,
+      depthWrite: false,
+    });
+    const standStoneMat = new THREE.MeshStandardMaterial({
+      color: 0x94a3b8,
+      roughness: 0.65,
+      metalness: 0.14,
+      transparent: true,
+      opacity: 0.48,
+      depthWrite: false,
+    });
+    const standRimMat = new THREE.MeshStandardMaterial({
+      color: 0x64748b,
+      roughness: 0.45,
+      metalness: 0.25,
+      transparent: true,
+      opacity: 0.42,
+      depthWrite: false,
+    });
+    disposables.push(standWoodMat, standStoneMat, standRimMat);
+
+    // Minecraft-style smooth stone slab plinth at ground level
+    const baseSlabGeo = new THREE.BoxGeometry(0.74, 0.08, 0.74);
+    const baseSlab = new THREE.Mesh(baseSlabGeo, standStoneMat);
+    baseSlab.position.set(0, 0.04, 0);
+    rig.add(baseSlab);
+    const baseRimGeo = new THREE.BoxGeometry(0.78, 0.025, 0.78);
+    const baseRim = new THREE.Mesh(baseRimGeo, standRimMat);
+    baseRim.position.set(0, 0.015, 0);
+    rig.add(baseRim);
+
+    // Vertical spine dowels + crossbars attached to torso & hip bones
+    const spineBarGeo = new THREE.BoxGeometry(0.055, 0.52, 0.055);
+    const spineBar = new THREE.Mesh(spineBarGeo, standWoodMat);
+    spineBar.position.set(0, -0.02, 0);
+    chestBone.add(spineBar);
+
+    const shoulderBarGeo = new THREE.BoxGeometry(0.46, 0.055, 0.055);
+    const shoulderBar = new THREE.Mesh(shoulderBarGeo, standWoodMat);
+    shoulderBar.position.set(0, 0.14, 0);
+    chestBone.add(shoulderBar);
+
+    const hipBarGeo = new THREE.BoxGeometry(0.3, 0.052, 0.055);
+    const hipBar = new THREE.Mesh(hipBarGeo, standWoodMat);
+    hipBar.position.set(0, -0.02, 0);
+    rootBone.add(hipBar);
+
+    const neckPostGeo = new THREE.BoxGeometry(0.048, 0.2, 0.048);
+    const neckPost = new THREE.Mesh(neckPostGeo, standWoodMat);
+    neckPost.position.set(0, 0.1, 0);
+    neckBone.add(neckPost);
+
+    // Translucent wooden limb sticks following arms & legs
+    const upperArmStickGeo = new THREE.BoxGeometry(0.044, 0.26, 0.044);
+    const forearmStickGeo = new THREE.BoxGeometry(0.038, 0.24, 0.038);
+    [leftShoulderBone, rightShoulderBone].forEach((b) => {
+      const m = new THREE.Mesh(upperArmStickGeo, standWoodMat);
+      m.position.set(0, -0.13, 0);
+      b.add(m);
+    });
+    [leftElbowBone, rightElbowBone].forEach((b) => {
+      const m = new THREE.Mesh(forearmStickGeo, standWoodMat);
+      m.position.set(0, -0.12, 0);
+      b.add(m);
+    });
+
+    const legStickGeo = new THREE.BoxGeometry(0.05, 0.38, 0.05);
+    [leftHipBone, rightHipBone].forEach((b) => {
+      const m = new THREE.Mesh(legStickGeo, standWoodMat);
+      m.position.set(0, -0.2, 0);
+      b.add(m);
+    });
+    [leftKneeBone, rightKneeBone].forEach((b) => {
+      const m = new THREE.Mesh(legStickGeo, standWoodMat);
+      m.position.set(0, -0.21, 0);
+      b.add(m);
+    });
+
+    disposables.push(
+      baseSlabGeo,
+      baseRimGeo,
+      spineBarGeo,
+      shoulderBarGeo,
+      hipBarGeo,
+      neckPostGeo,
+      upperArmStickGeo,
+      forearmStickGeo,
+      legStickGeo,
+    );
+  }
 
   // Relaxed Flowing Gothic Cloth Overskirt & Loose Adventurer Tunic Drape (not skin-tight!)
   const skirtGroup = new THREE.Group();
@@ -4979,6 +5114,13 @@ export function createJotanaCharacter(maxAnisotropy: number): CharacterControlle
   haloGroup.add(haloRing);
   disposables.push(haloCoreGeo);
 
+  const haloStudioRimGeo = new THREE.TorusGeometry(0.215, 0.028, 14, 40);
+  const haloStudioRim = new THREE.Mesh(haloStudioRimGeo, haloStudioRimMat);
+  haloStudioRim.rotation.x = Math.PI / 2;
+  haloStudioRim.visible = true;
+  haloGroup.add(haloStudioRim);
+  disposables.push(haloStudioRimGeo);
+
   const haloOuterGeo = new THREE.TorusGeometry(0.215, 0.044, 14, 40);
   const haloOuterGlow = new THREE.Mesh(haloOuterGeo, haloOuterGlowMat);
   haloOuterGlow.rotation.x = Math.PI / 2;
@@ -5024,7 +5166,7 @@ export function createJotanaCharacter(maxAnisotropy: number): CharacterControlle
   haloLight.position.set(0, 0.08, 0.04);
   haloGroup.add(haloLight);
 
-  // Dynamic White <-> Crimson Red halo color palette & blend state
+  // Dynamic White <-> Crimson Red halo color palette & blend state (plus studio-white high-contrast palette)
   const haloWhiteCore = new THREE.Color(0xffffff);
   const haloRedCore = new THREE.Color(0xffccd6);
   const haloWhiteGlow = new THREE.Color(0xdceeff);
@@ -5035,7 +5177,16 @@ export function createJotanaCharacter(maxAnisotropy: number): CharacterControlle
   const haloRedSpark = new THREE.Color(0xff4264);
   const haloWhiteLight = new THREE.Color(0xedf5ff);
   const haloRedLight = new THREE.Color(0xff1a3c);
+
+  const haloWhiteRim = new THREE.Color(0xbce0ff);
+  const haloStudioCore = new THREE.Color(0xfffbeb);
+  const haloStudioRimGold = new THREE.Color(0xd97706);
+  const haloStudioRimRed = new THREE.Color(0xb91c1c);
+  const haloStudioGlow = new THREE.Color(0xf59e0b);
+  const haloStudioDisc = new THREE.Color(0x38bdf8);
+  const haloStudioSpark = new THREE.Color(0xeab308);
   let haloCrimsonBlend = 0;
+  let prevStudioHaloBg = false;
 
   // 3D VISIBLE NECKLACE ("Corazón del Centinela" & class collars) WITH SUBTLE GEM-DRIVEN GLOW
   const necklaceGroup = new THREE.Group();
@@ -6377,7 +6528,14 @@ export function createJotanaCharacter(maxAnisotropy: number): CharacterControlle
       auraParticles.visible = hasPentagram;
       wingFlapPoints.visible = hasAnyWings;
 
-      headMesh.material = hasLightBlueEyes ? lightBlueEyesFaceMat : normalFaceMat;
+      headMesh.material = standGhostMat
+        ? standGhostMat
+        : hasLightBlueEyes
+          ? lightBlueEyesFaceMat
+          : normalFaceMat;
+      if (isArmorStand) {
+        headMesh.castShadow = false;
+      }
 
       const cascoStyle = gear.casco?.visualStyle;
       const isPurpleCap = cascoStyle === 'purple_speed_cap';
@@ -6407,9 +6565,9 @@ export function createJotanaCharacter(maxAnisotropy: number): CharacterControlle
       arthurCrownGroup.visible = isArthurCrown;
       crimsonCrownGroup.visible = isCrimsonCrown;
 
-      upperHairGroup.visible = !gear.casco || isAnyCrown;
-      napeHairGroup.visible = isSteelHelm;
-      capHairGroup.visible = isPurpleCap;
+      upperHairGroup.visible = !isArmorStand && (!gear.casco || isAnyCrown);
+      napeHairGroup.visible = !isArmorStand && isSteelHelm;
+      capHairGroup.visible = !isArmorStand && isPurpleCap;
 
       // Turn Elid's entire hair silky metallic silver when wearing either Royal Crown!
       if (isAnyCrown) {
@@ -6586,11 +6744,11 @@ export function createJotanaCharacter(maxAnisotropy: number): CharacterControlle
       const isFuturisticGrebas = gear.grebas?.visualStyle === 'futuristic_greaves';
       const isFuturisticBotas = gear.botas?.visualStyle === 'futuristic_boots';
 
-      baseClothDrapeGroup.visible = !hasPechera;
-      baseSleevePuffLeft.visible = !hasPechera;
-      baseSleevePuffRight.visible = !hasPechera;
-      skirtGroup.visible = !isFuturisticPechera && !isFuturisticGrebas;
-      beltGroup.visible = !isFuturisticPechera;
+      baseClothDrapeGroup.visible = !isArmorStand && !hasPechera;
+      baseSleevePuffLeft.visible = !isArmorStand && !hasPechera;
+      baseSleevePuffRight.visible = !isArmorStand && !hasPechera;
+      skirtGroup.visible = !isArmorStand && !isFuturisticPechera && !isFuturisticGrebas;
+      beltGroup.visible = !isArmorStand && !isFuturisticPechera;
 
       guanteLeft.forearm.visible = hasGuantes && !isFuturisticGuantes;
       guanteLeft.handGuard.visible = hasGuantes && !isFuturisticGuantes;
@@ -6691,13 +6849,13 @@ export function createJotanaCharacter(maxAnisotropy: number): CharacterControlle
         weapon1Mount.add(rightHandArrow);
         handArrowGroup = rightHandArrow;
 
-        if (combatHolsterTimer > 0) {
+        if (isArmorStand || combatHolsterTimer > 0) {
           attachBackWeaponsToHand();
         } else {
           attachBackWeaponsToBack();
         }
       } else if (equippedRifle) {
-        // Runic Rifle starts holstered snugly at Elid's waist hip until she attacks!
+        // Runic Rifle starts holstered snugly at Elid's waist hip until she attacks (always in hand on Armor Stand!)
         const builtRifle = createWeaponMesh(
           'gunner_rifle',
           steelMat,
@@ -6715,9 +6873,15 @@ export function createJotanaCharacter(maxAnisotropy: number): CharacterControlle
         builtRifle.group.add(marker);
         rifleGroup = builtRifle.group;
         rifleMuzzleMarker = marker;
-        rifleHolsterMount.add(builtRifle.group);
-        rifleInHand = false;
-        backWeaponsInHand = false;
+        if (isArmorStand) {
+          weapon1Mount.add(builtRifle.group);
+          rifleInHand = true;
+          backWeaponsInHand = true;
+        } else {
+          rifleHolsterMount.add(builtRifle.group);
+          rifleInHand = false;
+          backWeaponsInHand = false;
+        }
         if (builtRifle.glow) activeWeaponGlows.push(builtRifle.glow);
       } else {
         if (gear.arma1) {
@@ -6761,7 +6925,7 @@ export function createJotanaCharacter(maxAnisotropy: number): CharacterControlle
         }
 
         if (hasAnyBackHolsterableWeapon()) {
-          if (combatHolsterTimer > 0) {
+          if (isArmorStand || combatHolsterTimer > 0) {
             attachBackWeaponsToHand();
           } else {
             attachBackWeaponsToBack();
@@ -7421,29 +7585,60 @@ export function createJotanaCharacter(maxAnisotropy: number): CharacterControlle
 
         // RESPLENDENT HALO SHIMMER, PULSE & DYNAMIC WHITE <-> CRIMSON RED TRANSITION (Reencarnación 2 & 3)
         if (haloGroup.visible) {
+          const isStudioLightBg = Boolean(params.studioLightBg);
+          if (isStudioLightBg !== prevStudioHaloBg) {
+            prevStudioHaloBg = isStudioLightBg;
+            const targetBlend = isStudioLightBg ? THREE.NormalBlending : THREE.AdditiveBlending;
+            haloOuterGlowMat.blending = targetBlend;
+            haloAuraDiscMat.blending = targetBlend;
+            haloFlareSpriteMat.blending = targetBlend;
+            haloSparkMat.blending = targetBlend;
+            haloOuterGlowMat.needsUpdate = true;
+            haloAuraDiscMat.needsUpdate = true;
+            haloFlareSpriteMat.needsUpdate = true;
+            haloSparkMat.needsUpdate = true;
+          }
+
           haloCrimsonBlend = THREE.MathUtils.damp(
             haloCrimsonBlend,
             params.haloCrimson ? 1 : 0,
             5.2,
             dt,
           );
-          haloCoreMat.color.copy(haloWhiteCore).lerp(haloRedCore, haloCrimsonBlend);
-          haloOuterGlowMat.color.copy(haloWhiteGlow).lerp(haloRedGlow, haloCrimsonBlend);
-          haloAuraDiscMat.color.copy(haloWhiteDisc).lerp(haloRedDisc, haloCrimsonBlend);
-          haloFlareSpriteMat.color.copy(haloWhiteCore).lerp(haloRedSpark, haloCrimsonBlend);
-          haloSparkMat.color.copy(haloWhiteSpark).lerp(haloRedSpark, haloCrimsonBlend);
+          if (isStudioLightBg) {
+            haloCoreMat.color.copy(haloStudioCore).lerp(haloRedCore, haloCrimsonBlend);
+            haloStudioRimMat.color.copy(haloStudioRimGold).lerp(haloStudioRimRed, haloCrimsonBlend);
+            haloOuterGlowMat.color.copy(haloStudioGlow).lerp(haloRedGlow, haloCrimsonBlend);
+            haloAuraDiscMat.color.copy(haloStudioDisc).lerp(haloRedDisc, haloCrimsonBlend);
+            haloFlareSpriteMat.color.copy(haloStudioGlow).lerp(haloRedSpark, haloCrimsonBlend);
+            haloSparkMat.color.copy(haloStudioSpark).lerp(haloRedSpark, haloCrimsonBlend);
+          } else {
+            haloCoreMat.color.copy(haloWhiteCore).lerp(haloRedCore, haloCrimsonBlend);
+            haloStudioRimMat.color.copy(haloWhiteRim).lerp(haloStudioRimRed, haloCrimsonBlend);
+            haloOuterGlowMat.color.copy(haloWhiteGlow).lerp(haloRedGlow, haloCrimsonBlend);
+            haloAuraDiscMat.color.copy(haloWhiteDisc).lerp(haloRedDisc, haloCrimsonBlend);
+            haloFlareSpriteMat.color.copy(haloWhiteCore).lerp(haloRedSpark, haloCrimsonBlend);
+            haloSparkMat.color.copy(haloWhiteSpark).lerp(haloRedSpark, haloCrimsonBlend);
+          }
           haloLight.color.copy(haloWhiteLight).lerp(haloRedLight, haloCrimsonBlend);
 
           const haloPulse = Math.sin(elapsed * 4.0);
           const baseHaloY = isWearingBlackHood ? 0.64 : 0.56;
           haloGroup.position.y = baseHaloY + Math.sin(elapsed * 3.6) * 0.022;
           haloGroup.rotation.y = elapsed * 1.3;
-          haloOuterGlowMat.opacity = 0.54 + haloPulse * 0.16;
+          haloOuterGlowMat.opacity = isStudioLightBg
+            ? 0.44 + haloPulse * 0.12
+            : 0.42 + haloPulse * 0.12;
           haloOuterGlow.scale.setScalar(1 + haloPulse * 0.07);
-          haloAuraDiscMat.opacity = 0.8 + haloPulse * 0.16;
+          haloAuraDiscMat.opacity = isStudioLightBg
+            ? 0.42 + haloPulse * 0.1
+            : 0.58 + haloPulse * 0.14;
           haloAuraDisc.scale.setScalar(1 + haloPulse * 0.08);
-          haloFlareSpriteMat.opacity = 0.5 + haloPulse * 0.16;
+          haloFlareSpriteMat.opacity = isStudioLightBg
+            ? 0.36 + haloPulse * 0.1
+            : 0.34 + haloPulse * 0.1;
           haloFlareSprite.scale.set(0.84 + haloPulse * 0.1, 0.52 + haloPulse * 0.08, 1);
+          haloSparkMat.opacity = 0.96;
           haloLight.intensity = 2.6 + haloCrimsonBlend * 0.7 + haloPulse * 0.55;
 
           const hPos = haloSparkGeo.attributes.position as THREE.BufferAttribute;

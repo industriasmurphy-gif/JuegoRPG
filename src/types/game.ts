@@ -29,7 +29,8 @@ export type WorldZone =
   | 'boss_arena'
   | 'rescue_arena'
   | 'reincarnation_arena'
-  | 'secret_vault';
+  | 'secret_vault'
+  | 'photo_studio';
 
 export type SecretVaultNpcId =
   | 'alas'
@@ -233,6 +234,8 @@ export interface PlayerHudSnapshot {
   nearSecretAltar?: boolean;
   nearSecretPortal?: boolean;
   nearVaultNpc?: SecretVaultNpcId | null;
+  nearPhotoPortal?: boolean;
+  nearArmorStand?: boolean;
   currentZone: WorldZone;
   trialEnemiesAlive: number;
   bossPhase: 1 | 2;

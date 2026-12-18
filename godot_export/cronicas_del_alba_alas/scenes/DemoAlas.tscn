@@ -1,0 +1,152 @@
+[gd_scene load_steps=10 format=3]
+
+[ext_resource type="Script" path="res://scripts/DemoAlasViewer.gd" id="1_viewer"]
+[ext_resource type="PackedScene" path="res://scenes/AlasReencarnacion.tscn" id="2_alas"]
+
+[sub_resource type="Environment" id="Environment_demo"]
+background_mode = 1
+background_color = Color(0.0431373, 0.0588235, 0.109804, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.576471, 0.705882, 1, 1)
+ambient_light_energy = 0.45
+glow_enabled = true
+glow_intensity = 0.45
+glow_bloom = 0.18
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_floor"]
+size = Vector2(32, 32)
+
+[sub_resource type="StandardMaterial3D" id="Mat_dummy"]
+transparency = 1
+albedo_color = Color(0.86, 0.91, 0.98, 0.28)
+roughness = 0.45
+
+[sub_resource type="CapsuleMesh" id="Capsule_torso"]
+radius = 0.16
+height = 0.92
+
+[sub_resource type="SphereMesh" id="Sphere_head"]
+radius = 0.145
+height = 0.29
+
+[sub_resource type="SphereMesh" id="Sphere_eye"]
+radius = 0.022
+height = 0.044
+
+[sub_resource type="CylinderMesh" id="Cyl_legs"]
+top_radius = 0.075
+bottom_radius = 0.06
+height = 0.72
+
+[node name="DemoAlas" type="Node3D"]
+script = ExtResource("1_viewer")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_demo")
+
+[node name="KeyLight" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866025, -0.353553, 0.353553, 0, 0.707107, 0.707107, -0.5, -0.612372, 0.612372, 0, 5, 4)
+light_energy = 1.45
+shadow_enabled = true
+
+[node name="RimLight" type="DirectionalLight3D" parent="."]
+transform = Transform3D(-0.866025, -0.25, 0.433013, 0, 0.866025, 0.5, -0.5, 0.433013, -0.75, 0, 3, -4)
+light_color = Color(0.8, 0.88, 1, 1)
+light_energy = 0.65
+
+[node name="Floor" type="MeshInstance3D" parent="."]
+mesh = SubResource("PlaneMesh_floor")
+
+[node name="DummyCharacter" type="Node3D" parent="."]
+
+[node name="Torso" type="MeshInstance3D" parent="DummyCharacter"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.08, 0)
+mesh = SubResource("Capsule_torso")
+surface_material_override/0 = SubResource("Mat_dummy")
+
+[node name="Legs" type="MeshInstance3D" parent="DummyCharacter"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.36, 0)
+mesh = SubResource("Cyl_legs")
+surface_material_override/0 = SubResource("Mat_dummy")
+
+[node name="Head" type="MeshInstance3D" parent="DummyCharacter"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.68, 0)
+mesh = SubResource("Sphere_head")
+surface_material_override/0 = SubResource("Mat_dummy")
+
+[node name="EyeLeft" type="MeshInstance3D" parent="DummyCharacter"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.052, 1.69, 0.132)
+mesh = SubResource("Sphere_eye")
+
+[node name="EyeRight" type="MeshInstance3D" parent="DummyCharacter"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.052, 1.69, 0.132)
+mesh = SubResource("Sphere_eye")
+
+[node name="AlasReencarnacion" parent="." instance=ExtResource("2_alas")]
+
+[node name="CameraPivot" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.4, 0)
+
+[node name="Camera3D" type="Camera3D" parent="CameraPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 4.6)
+fov = 48.0
+
+[node name="CanvasLayer" type="CanvasLayer" parent="."]
+
+[node name="Panel" type="PanelContainer" parent="CanvasLayer"]
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 12.0
+offset_top = -114.0
+offset_right = -12.0
+offset_bottom = -12.0
+grow_horizontal = 2
+grow_vertical = 0
+
+[node name="VBox" type="VBoxContainer" parent="CanvasLayer/Panel"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="InfoLabel" type="Label" parent="CanvasLayer/Panel/VBox"]
+layout_mode = 2
+text = "Reencarnación 3 · Arrastra para girar 360° · Rueda para zoom"
+horizontal_alignment = 1
+autowrap_mode = 2
+
+[node name="Buttons" type="HBoxContainer" parent="CanvasLayer/Panel/VBox"]
+layout_mode = 2
+alignment = 1
+theme_override_constants/separation = 8
+
+[node name="BtnR1" type="Button" parent="CanvasLayer/Panel/VBox/Buttons"]
+layout_mode = 2
+text = "Reencarnación 1"
+
+[node name="BtnR2" type="Button" parent="CanvasLayer/Panel/VBox/Buttons"]
+layout_mode = 2
+text = "Reencarnación 2"
+
+[node name="BtnR3" type="Button" parent="CanvasLayer/Panel/VBox/Buttons"]
+layout_mode = 2
+text = "Reencarnación 3"
+
+[node name="BtnCrimson" type="Button" parent="CanvasLayer/Panel/VBox/Buttons"]
+layout_mode = 2
+text = "Aureola Carmesí"
+
+[node name="BtnStudio" type="Button" parent="CanvasLayer/Panel/VBox/Buttons"]
+layout_mode = 2
+text = "Fondo Blanco / Oscuro"
+
+[node name="BtnFlight" type="Button" parent="CanvasLayer/Panel/VBox/Buttons"]
+layout_mode = 2
+text = "Aleteo Rápido"
+
+[connection signal="pressed" from="CanvasLayer/Panel/VBox/Buttons/BtnR1" to="." method="_on_btn_r1_pressed"]
+[connection signal="pressed" from="CanvasLayer/Panel/VBox/Buttons/BtnR2" to="." method="_on_btn_r2_pressed"]
+[connection signal="pressed" from="CanvasLayer/Panel/VBox/Buttons/BtnR3" to="." method="_on_btn_r3_pressed"]
+[connection signal="pressed" from="CanvasLayer/Panel/VBox/Buttons/BtnCrimson" to="." method="_on_btn_crimson_pressed"]
+[connection signal="pressed" from="CanvasLayer/Panel/VBox/Buttons/BtnStudio" to="." method="_on_btn_studio_pressed"]
+[connection signal="pressed" from="CanvasLayer/Panel/VBox/Buttons/BtnFlight" to="." method="_on_btn_flight_pressed"]

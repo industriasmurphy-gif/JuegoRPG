@@ -1469,7 +1469,7 @@ export function createWeaponFlameAuraTexture(): THREE.CanvasTexture {
 }
 
 export function createPortalVortexTexture(
-  variant: 'enter' | 'return' | 'boss' = 'enter',
+  variant: 'enter' | 'return' | 'boss' | 'studio' = 'enter',
 ): THREE.CanvasTexture {
   const size = 512;
   const [canvas, ctx] = createConfiguredCanvas(size);
@@ -1492,6 +1492,12 @@ export function createPortalVortexTexture(
     core.addColorStop(0.52, 'rgba(220, 38, 38, 0.68)');
     core.addColorStop(0.82, 'rgba(127, 29, 29, 0.32)');
     core.addColorStop(1.0, 'rgba(69, 10, 10, 0.0)');
+  } else if (variant === 'studio') {
+    core.addColorStop(0.0, 'rgba(255, 255, 255, 0.98)');
+    core.addColorStop(0.32, 'rgba(241, 248, 255, 0.92)');
+    core.addColorStop(0.64, 'rgba(186, 230, 253, 0.68)');
+    core.addColorStop(0.86, 'rgba(125, 211, 252, 0.32)');
+    core.addColorStop(1.0, 'rgba(255, 255, 255, 0.0)');
   } else {
     core.addColorStop(0.0, 'rgba(240, 255, 250, 0.95)');
     core.addColorStop(0.22, 'rgba(52, 211, 153, 0.82)');
@@ -1528,13 +1534,23 @@ export function createPortalVortexTexture(
           ? a % 2 === 0
             ? 'rgba(254, 240, 138, 0.85)'
             : 'rgba(248, 113, 113, 0.75)'
-          : a % 2 === 0
-            ? 'rgba(167, 243, 208, 0.75)'
-            : 'rgba(186, 230, 253, 0.68)';
+          : variant === 'studio'
+            ? a % 2 === 0
+              ? 'rgba(255, 255, 255, 0.92)'
+              : 'rgba(186, 230, 253, 0.8)'
+            : a % 2 === 0
+              ? 'rgba(167, 243, 208, 0.75)'
+              : 'rgba(186, 230, 253, 0.68)';
     ctx.lineWidth = a % 2 === 0 ? 7 : 4.5;
     ctx.lineCap = 'round';
     ctx.shadowColor =
-      variant === 'enter' ? '#e879f9' : variant === 'boss' ? '#ef4444' : '#34d399';
+      variant === 'enter'
+        ? '#e879f9'
+        : variant === 'boss'
+          ? '#ef4444'
+          : variant === 'studio'
+            ? '#e0f2fe'
+            : '#34d399';
     ctx.shadowBlur = 12;
     ctx.stroke();
     ctx.restore();
@@ -1547,10 +1563,18 @@ export function createPortalVortexTexture(
       ? 'rgba(253, 230, 138, 0.85)'
       : variant === 'boss'
         ? 'rgba(254, 215, 170, 0.92)'
-        : 'rgba(167, 243, 208, 0.88)';
+        : variant === 'studio'
+          ? 'rgba(255, 255, 255, 0.95)'
+          : 'rgba(167, 243, 208, 0.88)';
   ctx.lineWidth = 4;
   ctx.shadowColor =
-    variant === 'enter' ? '#f59e0b' : variant === 'boss' ? '#f97316' : '#2dd4bf';
+    variant === 'enter'
+      ? '#f59e0b'
+      : variant === 'boss'
+        ? '#f97316'
+        : variant === 'studio'
+          ? '#38bdf8'
+          : '#2dd4bf';
   ctx.shadowBlur = 14;
   ctx.beginPath();
   ctx.arc(cx, cy, size * 0.43, 0, Math.PI * 2);
